@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type Host, LOCAL_HOST_ID, type ServiceId, SERVICES } from "../shared/types";
 import { HOME, SCRIPT_PATH_PRELUDE, SSH_BIN } from "./env";
-import { shq } from "./services";
+import { hostPath } from "./services";
 
 function sshArgs(host: Host): string[] {
 	const args = [
@@ -114,8 +114,7 @@ export interface DirListing {
 
 /** Lists the subdirectories of `path` (`~`, `~/…` or absolute) on the host, for the workspace picker. */
 export async function listDirs(host: Host | undefined, path: string): Promise<DirListing> {
-	const script = `p=${shq(path)}
-case "$p" in "~") p="$HOME" ;; "~/"*) p="$HOME/\${p#\\~/}" ;; esac
+	const script = `p=${hostPath(path)}
 cd -P -- "$p" 2>/dev/null || { echo "no such directory: $p" >&2; exit 3; }
 pwd; (cd -P -- "$HOME" && pwd) 2>/dev/null || echo "$HOME"
 for d in *; do [ -d "$d" ] && printf '%s\\n' "$d"; done
@@ -124,6 +123,17 @@ exit 0`;
 	if (code !== 0) throw new Error(stderr.trim() || `listing failed (exit ${code})`);
 	const [cwd = "", home = "", ...dirs] = stdout.split("\n").filter(Boolean);
 	return { path: cwd, home, dirs };
+}
+
+/** Reads up to `maxBytes` of a file on the host; relative paths resolve against `cwd`. */
+export async function readHostFile(host: Host | undefined, cwd: string, path: string, maxBytes: number): Promise<string> {
+	const script = `cd ${hostPath(cwd)} 2>/dev/null || { echo "workspace not found: ${cwd.replaceAll('"', "")}" >&2; exit 4; }
+f=${hostPath(path)}
+[ -f "$f" ] || { echo "file not found" >&2; exit 3; }
+head -c ${maxBytes} -- "$f"`;
+	const { code, stdout, stderr } = await runScript(host, script, 30_000);
+	if (code !== 0) throw new Error(stderr.trim() || `read failed (exit ${code})`);
+	return stdout;
 }
 
 /** `undefined` means the local machine; an unknown remote id throws rather than silently running locally. */

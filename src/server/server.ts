@@ -17,6 +17,7 @@ import index from "../web/index.html";
 import { adoptLoginShellPath, HOME } from "./env";
 import { ingestHook } from "./hooks";
 import { sendTestMessage } from "./notify";
+import { backfillAnswers, deleteResult, downloadName, resultFile } from "./results";
 import { Runner } from "./runner";
 import { discoverHosts, hostFor, listDirs, probeHost } from "./ssh";
 import { newId, Store } from "./store";
@@ -44,6 +45,7 @@ const str = (v: unknown): string | undefined => (typeof v === "string" ? v.trim(
 export async function serve(port: number, hostname: string): Promise<void> {
 	await adoptLoginShellPath();
 	const store = await Store.load();
+	if (store.needsResultBackfill) await backfillAnswers(store);
 	const runner = new Runner(store);
 	const localServices = (await probeHost(undefined)).services;
 	const info: ServerInfo = { version: pkg.version, port, localServices, home: HOME };
@@ -392,6 +394,21 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					// The outcome lands in settings.slack.last, which the UI shows under the form.
 					return json(await sendTestMessage(store));
 				}),
+			},
+
+			/** Markdown source of a result page; `?download` serves it as an attachment. */
+			"/api/results/:id": {
+				GET: req => {
+					const page = store.state.results.find(r => r.id === req.params.id);
+					if (!page) return fail("result not found", 404);
+					const headers: Record<string, string> = { "content-type": "text/markdown; charset=utf-8" };
+					if (new URL(req.url).searchParams.has("download")) {
+						const name = downloadName(page);
+						headers["content-disposition"] = `attachment; filename="${name.replace(/[^\x20-\x7e]|"/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+					}
+					return new Response(Bun.file(resultFile(page.id)), { headers });
+				},
+				DELETE: guard(req => (deleteResult(store, req.params.id) ? json({ ok: true }) : fail("result not found", 404))),
 			},
 		},
 		fetch(req, srv) {

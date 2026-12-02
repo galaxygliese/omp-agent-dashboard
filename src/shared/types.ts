@@ -104,6 +104,30 @@ export interface Task {
 	dispatched?: boolean;
 	run?: RunHandle;
 	exitCode?: number;
+	/** Files the agent created or edited, as its CLI reported them (absolute or workspace-relative). */
+	files?: string[];
+}
+
+/**
+ * A readable document produced by a finished task: its final answer, or a Markdown file it wrote,
+ * copied into the dashboard so it stays readable (and downloadable) after the host or task is gone.
+ */
+export interface ResultPage {
+	id: string;
+	taskId: string;
+	kind: "answer" | "file";
+	/** Task title for an answer; file name for a file. */
+	title: string;
+	/** Source path on the agent's host (files only). */
+	path?: string;
+	/** Who produced it, as of then: the agent may be renamed or deleted later. */
+	agentId: string;
+	agentName: string;
+	agentColor: string;
+	roleId: string;
+	hostId: string;
+	createdAt: number;
+	bytes: number;
 }
 
 export type ExternalStatus = "running" | "idle" | "waiting" | "ended";
@@ -149,6 +173,7 @@ export interface State {
 	tasks: Task[];
 	external: ExternalSession[];
 	settings: Settings;
+	results: ResultPage[];
 }
 
 export interface ServerInfo {

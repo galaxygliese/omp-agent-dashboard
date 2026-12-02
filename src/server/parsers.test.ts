@@ -12,6 +12,7 @@ function run(service: ServiceId, lines: unknown[]) {
 		tokens: undefined as number | undefined,
 		result: undefined as { text: string; isError: boolean } | undefined,
 		raw: [] as string[],
+		files: [] as string[],
 	};
 	const parse = createParser(
 		service,
@@ -24,6 +25,7 @@ function run(service: ServiceId, lines: unknown[]) {
 				out.tokens = t ?? out.tokens;
 			},
 			result: (text, isError) => (out.result = { text, isError }),
+			file: path => out.files.push(path),
 		},
 		out.raw,
 	);
@@ -124,6 +126,24 @@ test("non-JSON lines are kept for failure reports", () => {
 	const out = run("omp", ["sh: omp: command not found", "{not json"]);
 	expect(out.raw).toEqual(["sh: omp: command not found", "{not json"]);
 	expect(out.result).toBeUndefined();
+});
+
+test("files written or edited are reported for every service", () => {
+	const claude = run("claude", [
+		{ type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Write", input: { file_path: "/w/report.md", content: "# R" } }] } },
+		{ type: "assistant", message: { content: [{ type: "tool_use", id: "2", name: "Read", input: { file_path: "/w/other.md" } }] } },
+	]);
+	expect(claude.files).toEqual(["/w/report.md"]);
+	const codex = run("codex", [
+		{ type: "item.completed", item: { type: "file_change", changes: [{ kind: "add", path: "docs/plan.md" }, { kind: "delete", path: "old.md" }] } },
+	]);
+	expect(codex.files).toEqual(["docs/plan.md"]);
+	const omp = run("omp", [
+		{ type: "tool_execution_start", toolName: "write", args: { path: "notes.md", content: "# Notes" } },
+		{ type: "tool_execution_start", toolName: "edit", args: { input: "[a.md#5BF9]\nPUT 1.=1:\n+hi\n[docs/b.md#00AF]\nCUT 2" } },
+		{ type: "tool_execution_start", toolName: "read", args: { path: "c.md" } },
+	]);
+	expect(omp.files).toEqual(["notes.md", "a.md", "docs/b.md"]);
 });
 
 test("parseDispatch reads the fenced plan and drops malformed entries", () => {

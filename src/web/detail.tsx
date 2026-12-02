@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Activity, LOCAL_HOST_ID, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
 import { duration, fmtCost, fmtTokens } from "../shared/format";
+import { Markdown } from "./markdown";
 import { Frame, Modal, progressOf, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
 
 function ActivityRow({ a }: { a: Activity }) {
@@ -25,7 +26,19 @@ function ActivityRow({ a }: { a: Activity }) {
 	);
 }
 
-export function TaskDetail({ state, taskId, onSelect, onClose }: { state: State; taskId: string; onSelect: (id: string) => void; onClose: () => void }) {
+export function TaskDetail({
+	state,
+	taskId,
+	onSelect,
+	onOpenResult,
+	onClose,
+}: {
+	state: State;
+	taskId: string;
+	onSelect: (id: string) => void;
+	onOpenResult: (id: string) => void;
+	onClose: () => void;
+}) {
 	const task = state.tasks.find(t => t.id === taskId);
 	const [full, setFull] = useState<Activity[] | undefined>();
 	const [followUp, setFollowUp] = useState("");
@@ -55,6 +68,7 @@ export function TaskDetail({ state, taskId, onSelect, onClose }: { state: State;
 	const activity = full && full.length >= task.activity.length ? full : task.activity;
 	const finished = task.status !== "running" && task.status !== "queued";
 	const resumable = SERVICES.find(s => s.id === agent?.service)?.supportsResume && task.sessionId && finished;
+	const pages = state.results.filter(r => r.taskId === task.id);
 
 	const act = async (fn: () => Promise<unknown>) => {
 		setError("");
@@ -187,9 +201,25 @@ export function TaskDetail({ state, taskId, onSelect, onClose }: { state: State;
 				</Frame>
 			)}
 
-			{(task.result || task.error) && (
-				<Frame title={task.error ? "Error" : "Result"} accent={task.error ? "var(--error)" : "var(--success)"}>
-					<pre className="result">{task.error ?? task.result}</pre>
+			{task.error && (
+				<Frame title="Error" accent="var(--error)">
+					<pre className="result">{task.error}</pre>
+				</Frame>
+			)}
+			{!task.error && task.result && (
+				<Frame title="Result" accent="var(--success)" right={pages.length > 0 ? <span className="dim">{pages.length} in Results</span> : undefined}>
+					<div className="result-md">
+						<Markdown text={task.result} />
+					</div>
+					{pages.length > 0 && (
+						<div className="chips result-pages">
+							{pages.map(p => (
+								<button key={p.id} className="chip" onClick={() => onOpenResult(p.id)} title={p.path ?? "Final answer"}>
+									{p.kind === "file" ? "▤" : "◆"} {p.title}
+								</button>
+							))}
+						</div>
+					)}
 				</Frame>
 			)}
 

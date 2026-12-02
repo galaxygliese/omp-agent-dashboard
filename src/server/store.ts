@@ -78,6 +78,8 @@ export class Store {
 	private saveTimer: Timer | undefined;
 	private emitTimer: Timer | undefined;
 	private listeners = new Set<Listener>();
+	/** Saved state predates result pages: finished answers should be imported once. */
+	needsResultBackfill = false;
 
 	private constructor(state: State) {
 		this.state = state;
@@ -90,14 +92,17 @@ export class Store {
 		const settings: Settings = {
 			slack: { webhookUrl: "", events: NOTIFY_EVENTS.map(e => e.id), ...saved.settings?.slack },
 		};
-		return new Store({
+		const store = new Store({
 			roles: saved.roles?.length ? saved.roles : DEFAULT_ROLES,
 			hosts: saved.hosts ?? [],
 			agents: saved.agents ?? [],
 			tasks: saved.tasks ?? [],
 			external: saved.external ?? [],
 			settings,
+			results: saved.results ?? [],
 		});
+		store.needsResultBackfill = saved.tasks !== undefined && saved.results === undefined;
+		return store;
 	}
 
 	onChange(listener: Listener): () => void {

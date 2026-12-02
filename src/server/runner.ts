@@ -2,6 +2,7 @@ import type { Subprocess } from "bun";
 import { type Activity, type ActivityKind, type Agent, type DispatchItem, type Task, workspaceOf } from "../shared/types";
 import { notifyTask } from "./notify";
 import { createParser, type LineParser } from "./parsers";
+import { collectResults } from "./results";
 import { buildRunFiles, systemPrompt } from "./services";
 import { hostFor, runScript, spawnScript } from "./ssh";
 import type { Store } from "./store";
@@ -138,6 +139,10 @@ export class Runner {
 				result: (text, isError) => {
 					created.result = { text, isError };
 				},
+				file: path => {
+					task.files ??= [];
+					if (!task.files.includes(path)) task.files.push(path);
+				},
 			},
 			rawTail,
 		);
@@ -253,11 +258,25 @@ if [ -f "$D/exit" ]; then echo "STATE:$(cat "$D/exit")"; tail -c +${task.run!.of
 			const role = this.store.state.roles.find(r => r.id === this.store.state.agents.find(a => a.id === task.agentId)?.roleId);
 			if (role?.delegates) task.dispatch = parseDispatch(result);
 		}
-		// Steps still open when the run ends successfully were implicitly completed.
-		if (status === "done") for (const s of task.steps) s.status = "completed";
+		if (status === "done") {
+			// Steps still open when the run ends successfully were implicitly completed.
+			for (const s of task.steps) s.status = "completed";
+			void this.collect(task);
+		}
 		notifyTask(this.store, task);
 		this.store.changed();
 		this.schedule();
+	}
+
+	/** Saves the answer and Markdown files of a finished task as result pages. */
+	private async collect(task: Task): Promise<void> {
+		try {
+			const failures = await collectResults(this.store, task, this.agentOf(task));
+			for (const f of failures) this.note(task, "error", "Result file not collected", f);
+		} catch (err) {
+			this.note(task, "error", "Results not collected", err instanceof Error ? err.message : String(err));
+		}
+		this.store.changed();
 	}
 
 	async cancel(task: Task): Promise<void> {

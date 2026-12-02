@@ -9,6 +9,7 @@ A macOS dashboard for running a team of coding agents — **omp**, **Claude Code
 - **Agents** with editable (or generated) names, a role, a service, a host and an optional workspace folder, picked with a folder browser that works on SSH hosts too (left empty, the agent gets its own folder under `~/.omp-dash/workspaces/`). The card title is the task the agent is working on.
 - **Roles** (manager, developer, reviewer, marketer, designer, researcher, or your own) whose description becomes the agent's brief. Roles marked *can delegate* see the team roster and propose subtasks, which you dispatch with one click.
 - **Progress**: each task's plan is read live from the agent's todo tool (omp `todo`, Claude Code `TodoWrite`/tasks, Codex `todo_list`) and shown as steps, a segmented progress bar, and an activity timeline with tool calls, cost and tokens.
+- **Results**: every finished task's final answer, plus each Markdown file the agent wrote (even on an SSH host), is kept as a readable page in the *Results* tab: rendered Markdown with tables and code, searchable, downloadable as `.md`, deletable. Pages are copies under `~/.omp-dash/results/`, so they stay readable after the host goes away or the file changes.
 - **Background runs**: every task runs detached (`nohup` in its own session) on its host with output in `~/.omp-dash/runs/<task>/`. Quit the app, sleep the laptop, drop the SSH connection: the run continues and the dashboard re-attaches where it left off.
 - **SSH hosts**: import from `~/.ssh/config` or omp's `~/.omp/ssh.json`; the dashboard probes which CLIs each host has.
 - **Live sessions**: with the plugin installed, your interactive Claude Code and omp terminal sessions appear in the *Live* view with their todo progress.
@@ -71,7 +72,7 @@ In *Safe* mode, actions that would need approval are refused rather than waiting
 
 ## Slack
 
-Create an [incoming webhook](https://api.slack.com/messaging/webhooks) for a channel, paste its URL in **Settings** (⌘6), and pick the events:
+Create an [incoming webhook](https://api.slack.com/messaging/webhooks) for a channel, paste its URL in **Settings** (⌘7), and pick the events:
 
 | Event | Posted when |
 | --- | --- |

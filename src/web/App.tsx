@@ -3,18 +3,20 @@ import type { Agent } from "../shared/types";
 import { useLiveState } from "./api";
 import { TaskDetail } from "./detail";
 import { AgentForm, TaskForm } from "./forms";
+import { ResultsView } from "./results";
 import { SettingsView } from "./settings";
 import { Spinner } from "./ui";
 import { AgentsView, BoardView, HostsView, LiveView, RolesView } from "./views";
 
-type Tab = "agents" | "board" | "roles" | "hosts" | "live" | "settings";
+type Tab = "agents" | "board" | "results" | "roles" | "hosts" | "live" | "settings";
 const TABS: { id: Tab; label: string; key: string }[] = [
 	{ id: "agents", label: "Agents", key: "1" },
 	{ id: "board", label: "Tasks", key: "2" },
-	{ id: "roles", label: "Roles", key: "3" },
-	{ id: "hosts", label: "Hosts", key: "4" },
-	{ id: "live", label: "Live", key: "5" },
-	{ id: "settings", label: "Settings", key: "6" },
+	{ id: "results", label: "Results", key: "3" },
+	{ id: "roles", label: "Roles", key: "4" },
+	{ id: "hosts", label: "Hosts", key: "5" },
+	{ id: "live", label: "Live", key: "6" },
+	{ id: "settings", label: "Settings", key: "7" },
 ];
 
 /** The macOS shell loads `/?app=1`: leave room for the traffic lights in the draggable title strip. */
@@ -24,11 +26,16 @@ export function App() {
 	const { state, info, connected } = useLiveState();
 	const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("tab") as Tab) || "agents");
 	const [taskId, setTaskId] = useState<string | undefined>();
+	const [resultId, setResultId] = useState<string | undefined>();
 	const [agentForm, setAgentForm] = useState<Agent | "new" | undefined>();
 	const [taskForm, setTaskForm] = useState<{ agentId?: string } | undefined>();
 
 	useEffect(() => localStorage.setItem("tab", tab), [tab]);
 	const openTask = useCallback((id: string) => setTaskId(id), []);
+	const openResult = useCallback((id: string) => {
+		setResultId(id);
+		setTab("results");
+	}, []);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -109,12 +116,13 @@ export function App() {
 						/>
 					)}
 					{tab === "board" && <BoardView state={state} onOpenTask={openTask} selected={taskId} />}
+					{tab === "results" && <ResultsView state={state} selected={resultId} onSelect={setResultId} onOpenTask={openTask} />}
 					{tab === "roles" && <RolesView state={state} />}
 					{tab === "hosts" && <HostsView state={state} info={info} />}
 					{tab === "live" && <LiveView state={state} />}
 					{tab === "settings" && <SettingsView state={state} />}
 				</div>
-				{taskId && state.tasks.some(t => t.id === taskId) && <TaskDetail state={state} taskId={taskId} onSelect={openTask} onClose={() => setTaskId(undefined)} />}
+				{taskId && state.tasks.some(t => t.id === taskId) && <TaskDetail state={state} taskId={taskId} onSelect={openTask} onOpenResult={openResult} onClose={() => setTaskId(undefined)} />}
 			</main>
 
 			<footer className="statusbar">
@@ -126,7 +134,7 @@ export function App() {
 				<span className="sep">│</span>
 				<span>local: {info?.localServices.join(", ") || "no CLIs found"}</span>
 				<span className="spacer" />
-				<span className="dim">⌘1-6 views · ⌘N task · esc close</span>
+				<span className="dim">⌘1-7 views · ⌘N task · esc close</span>
 			</footer>
 
 			{agentForm && <AgentForm state={state} info={info} agent={agentForm === "new" ? undefined : agentForm} onClose={() => setAgentForm(undefined)} />}

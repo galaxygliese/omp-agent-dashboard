@@ -42,9 +42,12 @@ export function systemPrompt(agent: Agent, role: Role | undefined, team: TeamMem
 	return lines.join("\n");
 }
 
+/** Shell word for a host path: `~` / `~/…` expand to the remote user's home, everything else is quoted literally. */
+export const hostPath = (p: string): string => (p === "~" ? '"$HOME"' : p.startsWith("~/") ? `"$HOME"/${shq(p.slice(2))}` : shq(p));
+
 function cdLine(agent: Agent): string {
 	const cwd = workspaceOf(agent);
-	const target = cwd === "~" ? '"$HOME"' : cwd.startsWith("~/") ? `"$HOME"/${shq(cwd.slice(2))}` : shq(cwd);
+	const target = hostPath(cwd);
 	// A chosen workspace must already exist; the default one is created on first run.
 	const create = agent.cwd ? "" : `mkdir -p ${target} && `;
 	return `${create}cd ${target} || { echo "dashboard: working directory not found: ${cwd.replaceAll('"', "")}" >&2; exit 97; }`;

@@ -8,6 +8,8 @@ export interface ParseSink {
 	usage(costUsd: number | undefined, tokens: number | undefined): void;
 	/** Final answer; `isError` marks a failed run reported by the CLI itself. */
 	result(text: string, isError: boolean): void;
+	/** A file the agent created or edited (path as the CLI reported it, possibly relative to the workspace). */
+	file(path: string): void;
 }
 
 export type LineParser = (line: string) => void;
@@ -38,6 +40,15 @@ function textOf(content: unknown): string {
 		.filter((b: Json) => b?.type === "text" && typeof b.text === "string")
 		.map((b: Json) => b.text as string)
 		.join("\n");
+}
+
+const CLAUDE_FILE_TOOLS: Record<string, true> = { Write: true, Edit: true, MultiEdit: true, NotebookEdit: true };
+
+/** Files touched by an omp write/edit call: `path`, or the `[path#TAG]` section headers of a hashline edit. */
+function ompEditedFiles(args: Json | undefined): string[] {
+	if (typeof args?.path === "string") return [args.path];
+	if (typeof args?.input !== "string") return [];
+	return [...args.input.matchAll(/^\[([^\]#]+)#[0-9A-Fa-f]{4}\]/gm)].map(m => m[1]!);
 }
 
 function claudeParser(sink: ParseSink): LineParser {
@@ -74,6 +85,8 @@ function claudeParser(sink: ParseSink): LineParser {
 						sink.steps([...taskSteps]);
 						continue;
 					}
+					const edited = CLAUDE_FILE_TOOLS[block.name] ? (input.file_path ?? input.notebook_path) : undefined;
+					if (typeof edited === "string") sink.file(edited);
 					sink.activity("tool", block.name, summarizeInput(input));
 				}
 				return;
@@ -133,7 +146,9 @@ function codexParser(sink: ParseSink): LineParser {
 							sink.activity("error", `shell exited ${item.exit_code}`, clip(String(item.aggregated_output ?? ""), 400));
 						return;
 					case "file_change":
-						if (done) sink.activity("tool", "edit", ((item.changes ?? []) as Json[]).map(c => `${c.kind} ${c.path}`).join(", "));
+						if (!done) return;
+						for (const c of (item.changes ?? []) as Json[]) if (c.kind !== "delete" && typeof c.path === "string") sink.file(c.path);
+						sink.activity("tool", "edit", ((item.changes ?? []) as Json[]).map(c => `${c.kind} ${c.path}`).join(", "));
 						return;
 					case "mcp_tool_call":
 						if (ev.type === "item.started") sink.activity("tool", `${item.server}.${item.tool}`, summarizeInput(item.arguments));
@@ -183,6 +198,7 @@ function ompParser(sink: ParseSink): LineParser {
 				sink.activity("system", "Session started");
 				return;
 			case "tool_execution_start":
+				if (ev.toolName === "write" || ev.toolName === "edit") for (const f of ompEditedFiles(ev.args)) sink.file(f);
 				if (ev.toolName !== "todo") sink.activity("tool", ev.toolName, summarizeInput(ev.args));
 				return;
 			case "tool_execution_end": {
