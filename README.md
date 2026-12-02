@@ -1,1 +1,1 @@
-# omp-agent-dashboard
+# OMP Agent Dashboard
