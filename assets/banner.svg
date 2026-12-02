@@ -28,7 +28,7 @@
 
 	<!-- wordmark -->
 	<g transform="translate(64 0)">
-		<text x="0" y="112" font-size="46" font-weight="700" fill="#d5dae3"><tspan fill="#7aa2f7">◆</tspan> omp<tspan fill="#5b6372">/</tspan>agents</text>
+		<text x="0" y="112" font-size="46" font-weight="700" fill="#d5dae3"><tspan fill="#7aa2f7">S</tspan><tspan fill="#9ece6a">_</tspan> omp<tspan fill="#5b6372">/</tspan>s-agent</text>
 		<text x="2" y="160" font-size="19" fill="#8a93a3">A team of coding agents, on your Mac</text>
 		<text x="2" y="188" font-size="19" fill="#8a93a3">and on your servers, in the background.</text>
 

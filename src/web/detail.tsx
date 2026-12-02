@@ -42,6 +42,7 @@ export function TaskDetail({
 	const task = state.tasks.find(t => t.id === taskId);
 	const [full, setFull] = useState<Activity[] | undefined>();
 	const [followUp, setFollowUp] = useState("");
+	const [sending, setSending] = useState(false);
 	const [log, setLog] = useState<string | undefined>();
 	const [error, setError] = useState("");
 	useClock(task?.status === "running");
@@ -77,6 +78,15 @@ export function TaskDetail({
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
+	};
+	const sendFollowUp = () => {
+		if (!task || sending || !followUp.trim()) return;
+		setSending(true);
+		void act(async () => {
+			const next = await api<Task>(`/api/tasks/${task.id}/followup`, "POST", { prompt: followUp });
+			setFollowUp("");
+			onSelect(next.id);
+		}).finally(() => setSending(false));
 	};
 	let phase: string | undefined;
 
@@ -224,23 +234,31 @@ export function TaskDetail({
 			)}
 
 			{resumable && (
-				<Frame title="Follow up in the same session">
-					<div className="followup">
+				<Frame title={`Follow up with ${agent?.name ?? "this agent"} · same session`}>
+					<form
+						className="followup"
+						onSubmit={e => {
+							e.preventDefault();
+							sendFollowUp();
+						}}
+					>
 						<textarea
 							rows={3}
 							value={followUp}
 							onChange={e => setFollowUp(e.target.value)}
 							placeholder="Ask for changes, next steps… (⌘↵)"
 							onKeyDown={e => {
-								if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && followUp.trim())
-									void act(async () => {
-										const next = await api<Task>(`/api/tasks/${task.id}/followup`, "POST", { prompt: followUp });
-										setFollowUp("");
-										onSelect(next.id);
-									});
+								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendFollowUp();
 							}}
 						/>
-					</div>
+						<footer className="form-foot">
+							<small className="muted">Resumes the same session · ⌘↵ to send</small>
+							<span className="spacer" />
+							<button type="submit" className="primary" disabled={sending || !followUp.trim()}>
+								{sending ? "Sending…" : "Send follow-up"}
+							</button>
+						</footer>
+					</form>
 				</Frame>
 			)}
 

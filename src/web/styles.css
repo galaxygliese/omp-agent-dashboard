@@ -220,6 +220,10 @@ input.center {
 	color: var(--accent);
 	text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
 }
+.logo-cursor {
+	color: var(--success);
+	text-shadow: none;
+}
 .tabs {
 	display: flex;
 	gap: 2px;

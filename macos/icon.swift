@@ -1,4 +1,4 @@
-// Renders the app icon (1024px PNG): a dark rounded tile with an omp diamond and agent nodes.
+// Renders the app icon (1024px PNG): a dark rounded tile with a centered "S" over a terminal cursor bar.
 // Usage: swift macos/icon.swift <out.png>
 import AppKit
 
@@ -33,57 +33,23 @@ hex(0x303846).setStroke()
 tilePath.lineWidth = 4
 tilePath.stroke()
 
-let center = NSPoint(x: 512, y: 540)
-let nodes: [(NSPoint, UInt32)] = [
-    (NSPoint(x: 290, y: 300), 0x9ece6a),
-    (NSPoint(x: 512, y: 250), 0xe0af68),
-    (NSPoint(x: 734, y: 300), 0xbb9af7),
-]
-// Links from the manager diamond to each agent.
-for (p, _) in nodes {
-    let link = NSBezierPath()
-    link.move(to: center)
-    link.line(to: p)
-    link.lineWidth = 14
-    link.lineCapStyle = .round
-    hex(0x7aa2f7, 0.35).setStroke()
-    link.stroke()
-}
-for (p, color) in nodes {
-    let r: CGFloat = 52
-    let dot = NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-    hex(0x0b0d11).setFill()
-    dot.fill()
-    dot.lineWidth = 16
-    hex(color).setStroke()
-    dot.stroke()
-}
-
-// Glowing diamond.
-let d: CGFloat = 170
-let diamond = NSBezierPath()
-diamond.move(to: NSPoint(x: center.x, y: center.y + d))
-diamond.line(to: NSPoint(x: center.x + d, y: center.y))
-diamond.line(to: NSPoint(x: center.x, y: center.y - d))
-diamond.line(to: NSPoint(x: center.x - d, y: center.y))
-diamond.close()
+// The initial, centered by its ink (side bearings are uneven), sits slightly high to balance the cursor below.
+let font = NSFont.monospacedSystemFont(ofSize: 520, weight: .heavy)
+let initial = NSAttributedString(string: "S", attributes: [.font: font, .foregroundColor: hex(0x7aa2f7)])
+let ink = initial.boundingRect(with: .zero, options: [.usesLineFragmentOrigin, .usesDeviceMetrics])
+let sx = 512 - ink.midX
+let baseline: CGFloat = 548 - font.capHeight / 2
 ctx.saveGState()
 let glow = NSShadow()
-glow.shadowColor = hex(0x7aa2f7, 0.8)
-glow.shadowBlurRadius = 60
+glow.shadowColor = hex(0x7aa2f7, 0.7)
+glow.shadowBlurRadius = 50
 glow.set()
-hex(0x7aa2f7).setFill()
-diamond.fill()
+initial.draw(at: NSPoint(x: sx, y: baseline + font.descender)) // draw(at:) takes the line's bottom-left; descender is negative
 ctx.restoreGState()
-NSGradient(starting: hex(0xa9c4ff), ending: hex(0x5a83e6))!.draw(in: diamond, angle: -90)
 
-// Terminal prompt inside the diamond.
-let prompt = NSAttributedString(string: "›_", attributes: [
-    .font: NSFont.monospacedSystemFont(ofSize: 120, weight: .heavy),
-    .foregroundColor: hex(0x0b0d11),
-])
-let ps = prompt.size()
-prompt.draw(at: NSPoint(x: center.x - ps.width / 2, y: center.y - ps.height / 2 + 6))
+// Cursor bar under the S, matching its ink width.
+hex(0x9ece6a).setFill()
+NSBezierPath(roundedRect: NSRect(x: sx + ink.minX, y: baseline + ink.minY - 92, width: ink.width, height: 44), xRadius: 10, yRadius: 10).fill()
 
 NSGraphicsContext.restoreGraphicsState()
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

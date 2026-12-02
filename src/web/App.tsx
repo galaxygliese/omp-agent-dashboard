@@ -65,12 +65,20 @@ export function App() {
 	const running = state.tasks.filter(t => t.status === "running").length;
 	const queued = state.tasks.filter(t => t.status === "queued").length;
 	const live = state.external.filter(e => e.status === "running" || e.status === "waiting").length;
+	// An open task panel follows the selected result, so a follow-up goes to the agent that wrote it.
+	const selectResult = (id: string) => {
+		setResultId(id);
+		if (taskId) setTaskId(state.results.find(r => r.id === id)?.taskId ?? taskId);
+	};
 
 	return (
 		<div className={`app ${IN_APP ? "in-app" : ""} ${taskId ? "with-detail" : ""}`}>
 			<header className="topbar">
 				<div className="brand">
-					<span className="logo">◆</span> omp<span className="dim">/</span>agents
+					<span className="logo">
+						S<span className="logo-cursor">_</span>
+					</span>{" "}
+					omp<span className="dim">/</span>s-agent
 				</div>
 				<nav className="tabs">
 					{TABS.map(t => (
@@ -116,7 +124,7 @@ export function App() {
 						/>
 					)}
 					{tab === "board" && <BoardView state={state} onOpenTask={openTask} selected={taskId} />}
-					{tab === "results" && <ResultsView state={state} selected={resultId} onSelect={setResultId} onOpenTask={openTask} />}
+					{tab === "results" && <ResultsView state={state} selected={resultId} onSelect={selectResult} onOpenTask={openTask} />}
 					{tab === "roles" && <RolesView state={state} />}
 					{tab === "hosts" && <HostsView state={state} info={info} />}
 					{tab === "live" && <LiveView state={state} />}
