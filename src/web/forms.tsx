@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { AGENT_COLORS } from "../shared/names";
-import { type Agent, type Autonomy, type Host, LOCAL_HOST_ID, type Role, type ServerInfo, SERVICES, type ServiceId, type State } from "../shared/types";
+import { type Agent, type Autonomy, type Host, LOCAL_HOST_ID, type Role, type ServerInfo, SERVICES, type ServiceId, type State, workspaceOf } from "../shared/types";
 import { api } from "./api";
-import { Modal } from "./ui";
+import { Modal, RolePill, Spinner } from "./ui";
 
 const MODEL_HINT: Record<ServiceId, string> = {
 	claude: "default · e.g. sonnet, opus",
@@ -33,12 +33,85 @@ export function availableServices(hostId: string, state: State, info: ServerInfo
 	return state.hosts.find(h => h.id === hostId)?.services;
 }
 
+interface DirListing {
+	path: string;
+	home: string;
+	dirs: string[];
+}
+
+/** Paths under the host's home are stored as `~/…` so they survive a different home location. */
+const tildify = (path: string, home: string): string => (path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
+
+/** Folder browser for the agent's host (local or over SSH). */
+function DirBrowser({ hostId, start, onPick, onCancel }: { hostId: string; start: string; onPick: (path: string) => void; onCancel: () => void }) {
+	const [listing, setListing] = useState<DirListing>();
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState("");
+	const open = async (path: string) => {
+		setLoading(true);
+		setError("");
+		try {
+			setListing(await api<DirListing>(`/api/hosts/${hostId}/dirs?path=${encodeURIComponent(path)}`));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setLoading(false);
+		}
+	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: load once; the parent remounts on host change
+	useEffect(() => {
+		void open(start);
+	}, []);
+	const shown = listing ? tildify(listing.path, listing.home) : start;
+	const parent = listing && listing.path !== "/" ? listing.path.replace(/\/[^/]+$/, "") || "/" : undefined;
+	const child = (name: string) => `${listing?.path === "/" ? "" : listing?.path}/${name}`;
+	return (
+		<div className="dir-browser">
+			<div className="dir-path">
+				<button type="button" className="ghost" onClick={() => void open("~")} title="Home folder">
+					⌂
+				</button>
+				<span className="path">{shown}</span>
+				{loading && <Spinner />}
+			</div>
+			{error && <div className="error-box">{error}</div>}
+			<ul className="dir-list">
+				{parent && (
+					<li>
+						<button type="button" onClick={() => void open(parent)}>
+							../
+						</button>
+					</li>
+				)}
+				{listing?.dirs.map(d => (
+					<li key={d}>
+						<button type="button" onClick={() => void open(child(d))}>
+							{d}/
+						</button>
+					</li>
+				))}
+				{listing && listing.dirs.length === 0 && <li className="dim">no subfolders</li>}
+			</ul>
+			<div className="row">
+				<span className="spacer" />
+				<button type="button" className="ghost" onClick={onCancel}>
+					Cancel
+				</button>
+				<button type="button" className="primary" disabled={!listing || loading} onClick={() => listing && onPick(tildify(listing.path, listing.home))}>
+					Use this folder
+				</button>
+			</div>
+		</div>
+	);
+}
+
 export function AgentForm({ state, info, agent, onClose }: { state: State; info?: ServerInfo; agent?: Agent; onClose: () => void }) {
 	const [name, setName] = useState(agent?.name ?? "");
 	const [roleId, setRoleId] = useState(agent?.roleId ?? "dev");
 	const [service, setService] = useState<ServiceId>(agent?.service ?? info?.localServices[0] ?? "claude");
 	const [hostId, setHostId] = useState(agent?.hostId ?? LOCAL_HOST_ID);
-	const [cwd, setCwd] = useState(agent?.cwd ?? "~");
+	const [cwd, setCwd] = useState(agent?.cwd ?? "");
+	const [browsing, setBrowsing] = useState(false);
 	const [model, setModel] = useState(agent?.model ?? "");
 	const [autonomy, setAutonomy] = useState<Autonomy>(agent?.autonomy ?? "safe");
 	const [color, setColor] = useState(agent?.color ?? "");
@@ -121,16 +194,32 @@ export function AgentForm({ state, info, agent, onClose }: { state: State; info?
 						</div>
 					</label>
 				</div>
-				<div className="grid2">
-					<label>
-						<span>Working directory</span>
-						<input value={cwd} onChange={e => setCwd(e.target.value)} placeholder="~/projects/app" spellCheck={false} />
-					</label>
-					<label>
-						<span>Model</span>
-						<input value={model} onChange={e => setModel(e.target.value)} placeholder={MODEL_HINT[service]} spellCheck={false} />
-					</label>
-				</div>
+				<label>
+					<span>Workspace · optional</span>
+					<div className="row">
+						<input value={cwd} onChange={e => setCwd(e.target.value)} placeholder={agent ? workspaceOf({ id: agent.id, cwd: "" }) : "~/.omp-dash/workspaces/<agent id>"} spellCheck={false} />
+						<button type="button" className="ghost" onClick={() => setBrowsing(b => !b)}>
+							Browse…
+						</button>
+					</div>
+					<small className="muted">{cwd.trim() ? "The agent works in this folder on its host; it must exist." : "Empty: the agent gets its own folder, created on its host at the first run."}</small>
+				</label>
+				{browsing && (
+					<DirBrowser
+						key={hostId}
+						hostId={hostId}
+						start={cwd.trim() || "~"}
+						onPick={path => {
+							setCwd(path);
+							setBrowsing(false);
+						}}
+						onCancel={() => setBrowsing(false)}
+					/>
+				)}
+				<label>
+					<span>Model</span>
+					<input value={model} onChange={e => setModel(e.target.value)} placeholder={MODEL_HINT[service]} spellCheck={false} />
+				</label>
 				<label>
 					<span>Autonomy</span>
 					<div className="segmented">
@@ -189,33 +278,60 @@ export function TaskForm({ state, agentId, onClose, onCreated }: { state: State;
 	};
 	const selected = state.agents.find(a => a.id === agent);
 	const role = state.roles.find(r => r.id === selected?.roleId);
-	const busyCount = state.tasks.filter(t => t.agentId === agent && (t.status === "running" || t.status === "queued")).length;
+	const pending = (agentId: string) => state.tasks.filter(t => t.agentId === agentId && (t.status === "running" || t.status === "queued")).length;
+	const busyCount = pending(agent);
+	const hostLabel = (hostId: string) => (hostId === LOCAL_HOST_ID ? "this Mac" : (state.hosts.find(h => h.id === hostId)?.name ?? "?"));
+	const serviceLabel = (id: ServiceId) => SERVICES.find(s => s.id === id)?.label ?? id;
 
 	return (
-		<Modal title="New task" onClose={onClose} wide>
+		<Modal title={selected ? `New task · ${selected.name}${role ? ` (${role.name})` : ""}` : "New task"} onClose={onClose} wide>
 			{state.agents.length === 0 ? (
 				<p className="muted">Create an agent first.</p>
 			) : (
 				<form onSubmit={submit} className="form">
-					<label>
+					{/* Not a <label>: a click on the gaps would activate the first agent button. */}
+					<div className="field">
 						<span>Agent</span>
-						<div className="chips">
+						<div className="agent-options">
 							{state.agents.map(a => {
 								const r = state.roles.find(r => r.id === a.roleId);
+								const n = pending(a.id);
 								return (
-									<button type="button" key={a.id} className={`chip ${a.id === agent ? "on" : ""}`} style={{ "--chip": a.color } as React.CSSProperties} onClick={() => setAgent(a.id)}>
-										<span style={{ color: r?.color }}>{r?.glyph}</span> {a.name}
+									<button type="button" key={a.id} className={`agent-option ${a.id === agent ? "on" : ""}`} style={{ "--chip": a.color } as React.CSSProperties} onClick={() => setAgent(a.id)}>
+										<span className="agent-option-head">
+											<span className="agent-option-name" style={{ color: a.color }}>
+												{a.name}
+											</span>
+											{n > 0 && <span className="dim small">{n} busy</span>}
+										</span>
+										<RolePill role={r} />
+										<span className="dim small">
+											{serviceLabel(a.service)} · {hostLabel(a.hostId)}
+										</span>
 									</button>
 								);
 							})}
 						</div>
-						{selected && (
-							<small className="muted">
-								{role?.name} · {selected.service} · {selected.hostId === LOCAL_HOST_ID ? "local" : state.hosts.find(h => h.id === selected.hostId)?.name} · {selected.cwd}
+					</div>
+					{selected && (
+						<div className="agent-brief" style={{ "--chip": role?.color ?? selected.color } as React.CSSProperties}>
+							<div>
+								<span style={{ color: selected.color }}>{selected.name}</span>
+								<span className="dim"> works as </span>
+								<span style={{ color: role?.color }}>
+									{role?.glyph} {role?.name ?? selected.roleId}
+								</span>
+								{role?.delegates && <span className="dim"> · can delegate</span>}
+							</div>
+							{role?.description && <div className="muted small">{role.description}</div>}
+							<div className="dim small">
+								{serviceLabel(selected.service)} · {hostLabel(selected.hostId)} · <span className="path">{workspaceOf(selected)}</span>
+								{selected.model && ` · ${selected.model}`}
+								{selected.autonomy === "full" && " · full auto"}
 								{busyCount > 0 && ` · ${busyCount} ahead in queue`}
-							</small>
-						)}
-					</label>
+							</div>
+						</div>
+					)}
 					<label>
 						<span>Title</span>
 						<input value={title} onChange={e => setTitle(e.target.value)} placeholder="Defaults to the first line of the prompt" />

@@ -3,16 +3,18 @@ import type { Agent } from "../shared/types";
 import { useLiveState } from "./api";
 import { TaskDetail } from "./detail";
 import { AgentForm, TaskForm } from "./forms";
+import { SettingsView } from "./settings";
 import { Spinner } from "./ui";
 import { AgentsView, BoardView, HostsView, LiveView, RolesView } from "./views";
 
-type Tab = "agents" | "board" | "roles" | "hosts" | "live";
+type Tab = "agents" | "board" | "roles" | "hosts" | "live" | "settings";
 const TABS: { id: Tab; label: string; key: string }[] = [
 	{ id: "agents", label: "Agents", key: "1" },
 	{ id: "board", label: "Tasks", key: "2" },
 	{ id: "roles", label: "Roles", key: "3" },
 	{ id: "hosts", label: "Hosts", key: "4" },
 	{ id: "live", label: "Live", key: "5" },
+	{ id: "settings", label: "Settings", key: "6" },
 ];
 
 /** The macOS shell loads `/?app=1`: leave room for the traffic lights in the draggable title strip. */
@@ -110,6 +112,7 @@ export function App() {
 					{tab === "roles" && <RolesView state={state} />}
 					{tab === "hosts" && <HostsView state={state} info={info} />}
 					{tab === "live" && <LiveView state={state} />}
+					{tab === "settings" && <SettingsView state={state} />}
 				</div>
 				{taskId && state.tasks.some(t => t.id === taskId) && <TaskDetail state={state} taskId={taskId} onSelect={openTask} onClose={() => setTaskId(undefined)} />}
 			</main>
@@ -123,7 +126,7 @@ export function App() {
 				<span className="sep">│</span>
 				<span>local: {info?.localServices.join(", ") || "no CLIs found"}</span>
 				<span className="spacer" />
-				<span className="dim">⌘1-5 views · ⌘N task · esc close</span>
+				<span className="dim">⌘1-6 views · ⌘N task · esc close</span>
 			</footer>
 
 			{agentForm && <AgentForm state={state} info={info} agent={agentForm === "new" ? undefined : agentForm} onClose={() => setAgentForm(undefined)} />}

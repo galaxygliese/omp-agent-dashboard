@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { type Activity, LOCAL_HOST_ID, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
-import { duration, fmtCost, fmtTokens, Frame, Modal, progressOf, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
+import { duration, fmtCost, fmtTokens } from "../shared/format";
+import { Frame, Modal, progressOf, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
 
 function ActivityRow({ a }: { a: Activity }) {
 	const time = new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });

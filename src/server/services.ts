@@ -1,4 +1,4 @@
-import type { Agent, Host, Role, Task } from "../shared/types";
+import { type Agent, type Host, type Role, type Task, workspaceOf } from "../shared/types";
 import { SCRIPT_PATH_PRELUDE } from "./env";
 
 export const shq = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
@@ -26,7 +26,7 @@ export function systemPrompt(agent: Agent, role: Role | undefined, team: TeamMem
 				? others
 						.map(
 							m =>
-								`- ${m.agent.name}: ${m.role?.name ?? m.agent.roleId} (${m.agent.service} on ${m.host?.name ?? "local"}, cwd ${m.agent.cwd || "~"})${m.role?.description ? ` — ${m.role.description}` : ""}`,
+								`- ${m.agent.name}: ${m.role?.name ?? m.agent.roleId} (${m.agent.service} on ${m.host?.name ?? "local"}, cwd ${workspaceOf(m.agent)})${m.role?.description ? ` — ${m.role.description}` : ""}`,
 						)
 						.join("\n")
 				: "- (no teammates yet)",
@@ -42,9 +42,12 @@ export function systemPrompt(agent: Agent, role: Role | undefined, team: TeamMem
 	return lines.join("\n");
 }
 
-function cdLine(cwd: string): string {
-	const target = !cwd || cwd === "~" ? '"$HOME"' : cwd.startsWith("~/") ? `"$HOME"/${shq(cwd.slice(2))}` : shq(cwd);
-	return `cd ${target} || { echo "dashboard: working directory not found: ${cwd.replaceAll('"', "")}" >&2; exit 97; }`;
+function cdLine(agent: Agent): string {
+	const cwd = workspaceOf(agent);
+	const target = cwd === "~" ? '"$HOME"' : cwd.startsWith("~/") ? `"$HOME"/${shq(cwd.slice(2))}` : shq(cwd);
+	// A chosen workspace must already exist; the default one is created on first run.
+	const create = agent.cwd ? "" : `mkdir -p ${target} && `;
+	return `${create}cd ${target} || { echo "dashboard: working directory not found: ${cwd.replaceAll('"', "")}" >&2; exit 97; }`;
 }
 
 /** Files written into the run directory plus the `cmd.sh` that execs the agent CLI. */
@@ -93,7 +96,7 @@ export function buildRunFiles(task: Task, agent: Agent, system: string): Record<
 		// A dashboard started from inside a Claude Code session must not make children think they are nested.
 		"unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT",
 		`export OMP_DASH_TASK_ID=${shq(task.id)} OMP_DASH_AGENT=${shq(agent.name)}`,
-		cdLine(agent.cwd),
+		cdLine(agent),
 		exec.replace(/ {2,}/g, " "),
 		"",
 	].join("\n");

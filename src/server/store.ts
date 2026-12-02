@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { ACTIVITY_PREVIEW, type Activity, type Role, type State, type Task } from "../shared/types";
+import { ACTIVITY_PREVIEW, type Activity, NOTIFY_EVENTS, type Role, type Settings, type State, type Task } from "../shared/types";
 import { DATA_DIR } from "./env";
 
 const STATE_FILE = join(DATA_DIR, "state.json");
@@ -86,18 +86,18 @@ export class Store {
 	static async load(): Promise<Store> {
 		mkdirSync(DATA_DIR, { recursive: true });
 		const file = Bun.file(STATE_FILE);
-		let state: State = { roles: DEFAULT_ROLES, hosts: [], agents: [], tasks: [], external: [] };
-		if (await file.exists()) {
-			const saved = (await file.json()) as Partial<State>;
-			state = {
-				roles: saved.roles?.length ? saved.roles : DEFAULT_ROLES,
-				hosts: saved.hosts ?? [],
-				agents: saved.agents ?? [],
-				tasks: saved.tasks ?? [],
-				external: saved.external ?? [],
-			};
-		}
-		return new Store(state);
+		const saved: Partial<State> = (await file.exists()) ? await file.json() : {};
+		const settings: Settings = {
+			slack: { webhookUrl: "", events: NOTIFY_EVENTS.map(e => e.id), ...saved.settings?.slack },
+		};
+		return new Store({
+			roles: saved.roles?.length ? saved.roles : DEFAULT_ROLES,
+			hosts: saved.hosts ?? [],
+			agents: saved.agents ?? [],
+			tasks: saved.tasks ?? [],
+			external: saved.external ?? [],
+			settings,
+		});
 	}
 
 	onChange(listener: Listener): () => void {

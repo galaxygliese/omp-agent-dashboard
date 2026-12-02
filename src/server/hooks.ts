@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import type { ExternalSession, ServiceId, Step } from "../shared/types";
+import { notifyWaiting } from "./notify";
 import { summarizeInput } from "./parsers";
 import type { Store } from "./store";
 
@@ -46,9 +47,12 @@ export function ingestHook(store: Store, service: ServiceId, body: Json): boolea
 		}
 		case "PostToolUse":
 		case "tool": {
-			s.status = "running";
 			const name = String(body.tool_name ?? body.toolName ?? "tool");
 			const input = (body.tool_input ?? body.args ?? {}) as Json;
+			// omp's `ask` tool blocks the session on the user (Claude Code reports that as a Notification).
+			const asking = name === "ask";
+			if (asking && s.status !== "waiting") notifyWaiting(store, s, typeof input.i === "string" ? input.i : "omp is asking a question");
+			s.status = asking ? "waiting" : "running";
 			if (name === "TodoWrite" && Array.isArray(input.todos)) {
 				s.steps = input.todos.map((t: Json) => ({ text: String(t.content ?? ""), status: stepStatus(t.status) }));
 			} else if (name === "TaskCreate") {
@@ -64,10 +68,13 @@ export function ingestHook(store: Store, service: ServiceId, body: Json): boolea
 		case "todos":
 			if (Array.isArray(body.steps)) s.steps = body.steps as Step[];
 			break;
-		case "Notification":
+		case "Notification": {
+			const message = String(body.message ?? "Waiting for input");
+			if (s.status !== "waiting") notifyWaiting(store, s, message);
 			s.status = "waiting";
-			add("system", String(body.message ?? "Waiting for input"));
+			add("system", message);
 			break;
+		}
 		case "Stop":
 		case "agent_end":
 			s.status = "idle";

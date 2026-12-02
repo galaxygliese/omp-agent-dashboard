@@ -38,12 +38,16 @@ export interface Agent {
 	roleId: string;
 	service: ServiceId;
 	hostId: string;
+	/** Workspace directory on the host (`~/…` or absolute); empty means the agent's own default workspace. */
 	cwd: string;
 	model?: string;
 	autonomy: Autonomy;
 	color: string;
 	createdAt: number;
 }
+
+/** Directory an agent runs in: its chosen workspace, or its own folder created on first run. */
+export const workspaceOf = (agent: Pick<Agent, "id" | "cwd">): string => agent.cwd || `~/.omp-dash/workspaces/${agent.id}`;
 
 export type TaskStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 export type StepStatus = "pending" | "in_progress" | "completed";
@@ -118,12 +122,33 @@ export interface ExternalSession {
 	updatedAt: number;
 }
 
+/** Events that can be posted to a Slack incoming webhook. */
+export type NotifyEvent = "done" | "failed" | "waiting";
+export const NOTIFY_EVENTS: { id: NotifyEvent; label: string }[] = [
+	{ id: "done", label: "Task finished" },
+	{ id: "failed", label: "Task failed" },
+	{ id: "waiting", label: "Live session needs input" },
+];
+
+export interface SlackSettings {
+	/** Incoming-webhook URL; empty disables Slack. */
+	webhookUrl: string;
+	events: NotifyEvent[];
+	/** Outcome of the latest delivery. */
+	last?: { ok: boolean; at: number; message: string };
+}
+
+export interface Settings {
+	slack: SlackSettings;
+}
+
 export interface State {
 	roles: Role[];
 	hosts: Host[];
 	agents: Agent[];
 	tasks: Task[];
 	external: ExternalSession[];
+	settings: Settings;
 }
 
 export interface ServerInfo {

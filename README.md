@@ -1,14 +1,19 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="omp/agents: a team of coding agents on your Mac and your servers" width="100%">
+</p>
+
 # OMP Agent Dashboard
 
 A macOS dashboard for running a team of coding agents — **omp**, **Claude Code** and **Codex** — locally or on SSH servers, in the background.
 
-- **Agents** with editable (or generated) names, a role, a service, a host and a working directory. The card title is the task the agent is working on.
+- **Agents** with editable (or generated) names, a role, a service, a host and an optional workspace folder, picked with a folder browser that works on SSH hosts too (left empty, the agent gets its own folder under `~/.omp-dash/workspaces/`). The card title is the task the agent is working on.
 - **Roles** (manager, developer, reviewer, marketer, designer, researcher, or your own) whose description becomes the agent's brief. Roles marked *can delegate* see the team roster and propose subtasks, which you dispatch with one click.
 - **Progress**: each task's plan is read live from the agent's todo tool (omp `todo`, Claude Code `TodoWrite`/tasks, Codex `todo_list`) and shown as steps, a segmented progress bar, and an activity timeline with tool calls, cost and tokens.
 - **Background runs**: every task runs detached (`nohup` in its own session) on its host with output in `~/.omp-dash/runs/<task>/`. Quit the app, sleep the laptop, drop the SSH connection: the run continues and the dashboard re-attaches where it left off.
 - **SSH hosts**: import from `~/.ssh/config` or omp's `~/.omp/ssh.json`; the dashboard probes which CLIs each host has.
 - **Live sessions**: with the plugin installed, your interactive Claude Code and omp terminal sessions appear in the *Live* view with their todo progress.
 - **Follow-ups** resume the same Claude Code / omp session.
+- **Slack**: task results, failures and "needs input" pings posted to a channel.
 
 ## Install
 
@@ -63,6 +68,18 @@ Runs are headless, so nobody can answer approval prompts mid-run:
 | Full | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--approval-mode yolo` |
 
 In *Safe* mode, actions that would need approval are refused rather than waiting. Use *Full* only for trusted repositories or sandboxes.
+
+## Slack
+
+Create an [incoming webhook](https://api.slack.com/messaging/webhooks) for a channel, paste its URL in **Settings** (⌘6), and pick the events:
+
+| Event | Posted when |
+| --- | --- |
+| Task finished | A run completes: agent, title, result excerpt, steps, duration, cost; manager plans list their proposed subtasks |
+| Task failed | A run fails: the error tail |
+| Live session needs input | A Claude Code session asks for permission or waits for you, or omp's `ask` tool opens a question |
+
+*Send test* saves the settings and posts a test message; the last delivery result is shown under the form.
 
 ## Security
 

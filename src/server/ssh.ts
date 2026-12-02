@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { type Host, LOCAL_HOST_ID, type ServiceId, SERVICES } from "../shared/types";
 import { HOME, SCRIPT_PATH_PRELUDE, SSH_BIN } from "./env";
+import { shq } from "./services";
 
 function sshArgs(host: Host): string[] {
 	const args = [
@@ -101,6 +102,28 @@ export async function discoverHosts(): Promise<HostCandidate[]> {
 		}
 	}
 	return found;
+}
+
+export interface DirListing {
+	/** Absolute, symlink-resolved path. */
+	path: string;
+	home: string;
+	/** Visible subdirectories, sorted. */
+	dirs: string[];
+}
+
+/** Lists the subdirectories of `path` (`~`, `~/…` or absolute) on the host, for the workspace picker. */
+export async function listDirs(host: Host | undefined, path: string): Promise<DirListing> {
+	const script = `p=${shq(path)}
+case "$p" in "~") p="$HOME" ;; "~/"*) p="$HOME/\${p#\\~/}" ;; esac
+cd -P -- "$p" 2>/dev/null || { echo "no such directory: $p" >&2; exit 3; }
+pwd; (cd -P -- "$HOME" && pwd) 2>/dev/null || echo "$HOME"
+for d in *; do [ -d "$d" ] && printf '%s\\n' "$d"; done
+exit 0`;
+	const { code, stdout, stderr } = await runScript(host, script, 15_000);
+	if (code !== 0) throw new Error(stderr.trim() || `listing failed (exit ${code})`);
+	const [cwd = "", home = "", ...dirs] = stdout.split("\n").filter(Boolean);
+	return { path: cwd, home, dirs };
 }
 
 /** `undefined` means the local machine; an unknown remote id throws rather than silently running locally. */

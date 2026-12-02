@@ -1,5 +1,6 @@
 import type { Subprocess } from "bun";
-import type { Activity, ActivityKind, Agent, DispatchItem, Task } from "../shared/types";
+import { type Activity, type ActivityKind, type Agent, type DispatchItem, type Task, workspaceOf } from "../shared/types";
+import { notifyTask } from "./notify";
 import { createParser, type LineParser } from "./parsers";
 import { buildRunFiles, systemPrompt } from "./services";
 import { hostFor, runScript, spawnScript } from "./ssh";
@@ -101,7 +102,7 @@ export class Runner {
 				'echo $! > "$D/pid"',
 				'echo "pid:$!"',
 			].join("\n");
-			this.note(task, "system", `Launching ${agent.service} on ${host?.name ?? "this Mac"}`, agent.cwd || "~");
+			this.note(task, "system", `Launching ${agent.service} on ${host?.name ?? "this Mac"}`, workspaceOf(agent));
 			const { code, stdout, stderr } = await runScript(host, script);
 			const pid = Number(stdout.match(/pid:(\d+)/)?.[1]);
 			if (code !== 0 || !pid) throw new Error(stderr.trim() || `launch failed (exit ${code})`);
@@ -254,6 +255,7 @@ if [ -f "$D/exit" ]; then echo "STATE:$(cat "$D/exit")"; tail -c +${task.run!.of
 		}
 		// Steps still open when the run ends successfully were implicitly completed.
 		if (status === "done") for (const s of task.steps) s.status = "completed";
+		notifyTask(this.store, task);
 		this.store.changed();
 		this.schedule();
 	}

@@ -6,6 +6,7 @@ import {
 	type Autonomy,
 	type Host,
 	LOCAL_HOST_ID,
+	NOTIFY_EVENTS,
 	type Role,
 	type ServerInfo,
 	type ServiceId,
@@ -15,8 +16,9 @@ import {
 import index from "../web/index.html";
 import { adoptLoginShellPath, HOME } from "./env";
 import { ingestHook } from "./hooks";
+import { sendTestMessage } from "./notify";
 import { Runner } from "./runner";
-import { discoverHosts, probeHost } from "./ssh";
+import { discoverHosts, hostFor, listDirs, probeHost } from "./ssh";
 import { newId, Store } from "./store";
 
 type Json = Record<string, unknown>;
@@ -96,7 +98,7 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			service,
 			hostId,
 			autonomy,
-			cwd: str(body.cwd) ?? base?.cwd ?? "~",
+			cwd: str(body.cwd) ?? base?.cwd ?? "",
 			model: str(body.model) ?? base?.model,
 			color: str(body.color) ?? base?.color ?? pickAgentColor(others.map(a => a.color)),
 		};
@@ -166,6 +168,16 @@ export async function serve(port: number, hostname: string): Promise<void> {
 		host.check = { ok: res.ok, at: Date.now(), message: res.message };
 		store.changed();
 		return host;
+	};
+
+	const updateSlack = (body: Json): void => {
+		const slack = store.state.settings.slack;
+		const webhookUrl = str(body.webhookUrl) ?? slack.webhookUrl;
+		if (webhookUrl && !/^https?:$/.test(URL.parse(webhookUrl)?.protocol ?? "")) throw new Error("webhook URL must be an http(s) URL");
+		const requested = body.events;
+		const events = Array.isArray(requested) ? NOTIFY_EVENTS.map(e => e.id).filter(id => requested.includes(id)) : slack.events;
+		if (webhookUrl !== slack.webhookUrl) delete slack.last;
+		Object.assign(slack, { webhookUrl, events });
 	};
 
 	const server = Bun.serve({
@@ -275,6 +287,13 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					return json(await testHost(host));
 				}),
 			},
+			/** Workspace picker; `:id` is a host id or "local". Guarded: it reveals the filesystem. */
+			"/api/hosts/:id/dirs": {
+				GET: guard(async req => {
+					const path = new URL(req.url).searchParams.get("path") || "~";
+					return json(await listDirs(hostFor(store.state.hosts, req.params.id), path));
+				}),
+			},
 
 			"/api/tasks": {
 				POST: guard(async req => json(createTask(await req.json()), 201)),
@@ -357,6 +376,21 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					store.state.external = store.state.external.filter(e => e.id !== decodeURIComponent(req.params.id));
 					store.changed();
 					return json({ ok: true });
+				}),
+			},
+
+			"/api/settings/slack": {
+				PATCH: guard(async req => {
+					updateSlack(await req.json());
+					store.changed();
+					return json(store.state.settings.slack);
+				}),
+			},
+			"/api/settings/slack/test": {
+				POST: guard(async () => {
+					if (!store.state.settings.slack.webhookUrl) return fail("set a webhook URL first", 409);
+					// The outcome lands in settings.slack.last, which the UI shows under the form.
+					return json(await sendTestMessage(store));
 				}),
 			},
 		},

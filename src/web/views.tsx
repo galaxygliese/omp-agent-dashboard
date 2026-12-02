@@ -1,22 +1,14 @@
 import { useState } from "react";
-import { type Agent, type ExternalSession, type Host, LOCAL_HOST_ID, type Role, SERVICES, type ServerInfo, type State, type Task, type TaskStatus } from "../shared/types";
+import { type Agent, type ExternalSession, type Host, LOCAL_HOST_ID, type Role, SERVICES, type ServerInfo, type State, type Task, type TaskStatus, workspaceOf } from "../shared/types";
 import { api } from "./api";
 import { HostForm, RoleForm } from "./forms";
-import { ago, duration, Frame, progressOf, Spinner, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
+import { duration } from "../shared/format";
+import { ago, Frame, progressOf, RolePill, Spinner, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
 
 const serviceLabel = (id: string): string => SERVICES.find(s => s.id === id)?.label ?? id;
 
 function hostName(state: State, hostId: string): string {
 	return hostId === LOCAL_HOST_ID ? "local" : (state.hosts.find(h => h.id === hostId)?.name ?? "?");
-}
-
-function RolePill({ role }: { role: Role | undefined }) {
-	if (!role) return null;
-	return (
-		<span className="pill" style={{ "--pill": role.color } as React.CSSProperties} title={role.description}>
-			{role.glyph} {role.name}
-		</span>
-	);
 }
 
 function AgentCard({
@@ -67,8 +59,8 @@ function AgentCard({
 				<span className="sep">·</span>
 				<span>{agent.hostId === LOCAL_HOST_ID ? "this Mac" : `ssh ${hostName(state, agent.hostId)}`}</span>
 				<span className="sep">·</span>
-				<span className="path" title={agent.cwd}>
-					{agent.cwd}
+				<span className={`path ${agent.cwd ? "" : "dim"}`} title={agent.cwd ? agent.cwd : `${workspaceOf(agent)} (default workspace)`}>
+					{workspaceOf(agent)}
 				</span>
 				{agent.autonomy === "full" && <span className="badge warn">full auto</span>}
 			</div>

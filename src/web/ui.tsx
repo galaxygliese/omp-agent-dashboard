@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { Step, TaskStatus } from "../shared/types";
+import type { Role, Step, TaskStatus } from "../shared/types";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 let tick = 0;
@@ -66,6 +66,15 @@ export function Frame({ title, right, children, className = "", accent }: { titl
 	);
 }
 
+export function RolePill({ role }: { role: Role | undefined }) {
+	if (!role) return null;
+	return (
+		<span className="pill" style={{ "--pill": role.color } as React.CSSProperties} title={role.description}>
+			{role.glyph} {role.name}
+		</span>
+	);
+}
+
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -98,14 +107,6 @@ export function ago(ts: number | undefined): string {
 	return `${Math.floor(s / 86400)}d ago`;
 }
 
-export function duration(from?: number, to?: number): string {
-	if (!from) return "";
-	const s = Math.max(0, Math.round(((to ?? Date.now()) - from) / 1000));
-	if (s < 60) return `${s}s`;
-	if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
-	return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-}
-
 /** Re-render every second while something is running (elapsed timers, "ago" labels). */
 export function useClock(active: boolean): void {
 	const [, set] = useState(0);
@@ -115,6 +116,3 @@ export function useClock(active: boolean): void {
 		return () => clearInterval(id);
 	}, [active]);
 }
-
-export const fmtCost = (usd?: number): string => (usd ? `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}` : "");
-export const fmtTokens = (n?: number): string => (!n ? "" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M tok` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k tok` : `${n} tok`);
