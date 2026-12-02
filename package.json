@@ -1,0 +1,29 @@
+{
+	"name": "omp-agent-dashboard",
+	"version": "0.1.0",
+	"description": "Multi-agent management dashboard for omp, Claude Code and Codex — macOS app, background runs over SSH",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"bin": {
+		"omp-dash": "src/server/index.ts"
+	},
+	"scripts": {
+		"dev": "OMP_DASH_DEV=1 bun --hot src/server/index.ts serve",
+		"start": "bun src/server/index.ts serve",
+		"check": "tsc --noEmit",
+		"build:server": "bun build --compile --minify --sourcemap src/server/index.ts --outfile dist/omp-dash",
+		"build:app": "bash scripts/build-app.sh",
+		"test": "bun test"
+	},
+	"dependencies": {
+		"react": "^19.2.0",
+		"react-dom": "^19.2.0"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"@types/react": "^19.2.0",
+		"@types/react-dom": "^19.2.0",
+		"typescript": "^5.9.0"
+	}
+}

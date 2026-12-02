@@ -1,0 +1,17 @@
+{
+	"$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+	"name": "omp-agent-dashboard",
+	"owner": { "name": "galaxygliese" },
+	"metadata": {
+		"description": "Multi-agent dashboard integration for omp and Claude Code"
+	},
+	"plugins": [
+		{
+			"name": "agent-dashboard",
+			"description": "Delegate work to background dashboard agents (/delegate, /dashboard) and stream your interactive sessions into the OMP Agent Dashboard",
+			"version": "0.1.0",
+			"category": "productivity",
+			"source": "./plugins/agent-dashboard"
+		}
+	]
+}
