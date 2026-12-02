@@ -2,6 +2,8 @@
 	"name": "omp-agent-dashboard-plugin",
 	"version": "0.1.0",
 	"private": true,
+	"license": "MIT",
+	"author": "GalaxyGliese",
 	"type": "module",
 	"omp": {
 		"extensions": ["./omp/extension.ts"]

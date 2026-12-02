@@ -2,7 +2,7 @@
 	"name": "agent-dashboard",
 	"version": "0.1.0",
 	"description": "Delegate work to background dashboard agents and stream interactive sessions into the OMP Agent Dashboard",
-	"author": { "name": "galaxygliese" },
+	"author": { "name": "GalaxyGliese" },
 	"homepage": "https://github.com/galaxygliese/omp-agent-dashboard",
 	"license": "MIT"
 }

@@ -3,6 +3,7 @@
 	"version": "0.1.0",
 	"description": "Multi-agent management dashboard for omp, Claude Code and Codex — macOS app, background runs over SSH",
 	"license": "MIT",
+	"author": "GalaxyGliese",
 	"private": true,
 	"type": "module",
 	"bin": {
@@ -14,7 +15,8 @@
 		"check": "tsc --noEmit",
 		"build:server": "bun build --compile --minify --sourcemap src/server/index.ts --outfile dist/omp-dash",
 		"build:app": "bash scripts/build-app.sh",
-		"test": "bun test"
+		"test": "bun test",
+		"licenses": "bun scripts/check-licenses.ts"
 	},
 	"dependencies": {
 		"react": "^19.2.0",

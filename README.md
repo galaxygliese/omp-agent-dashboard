@@ -6,6 +6,8 @@
 
 A macOS dashboard for running a team of coding agents — **omp**, **Claude Code** and **Codex** — locally or on SSH servers, in the background.
 
+> **Unofficial.** This is an independent project. It is not affiliated with, endorsed by, or supported by [oh-my-pi (omp)](https://github.com/can1357/oh-my-pi), Anthropic (Claude Code) or OpenAI (Codex). "omp", "Claude Code" and "Codex" are used only to name the tools it works with; those names belong to their owners.
+
 - **Agents** with editable (or generated) names, a role, a service, a host and an optional workspace folder, picked with a folder browser that works on SSH hosts too (left empty, the agent gets its own folder under `~/.omp-dash/workspaces/`). The card title is the task the agent is working on.
 - **Roles** (manager, developer, reviewer, marketer, designer, researcher, or your own) whose description becomes the agent's brief. Roles marked *can delegate* see the team roster and propose subtasks, which you dispatch with one click.
 - **Progress**: each task's plan is read live from the agent's todo tool (omp `todo`, Claude Code `TodoWrite`/tasks, Codex `todo_list`) and shown as steps, a segmented progress bar, and an activity timeline with tool calls, cost and tokens.
@@ -94,6 +96,7 @@ bun run dev            # hot-reloading server + UI on http://127.0.0.1:7420
 bun run check          # typecheck
 bun test               # stream parser tests
 bun run build:app      # dist/OMP Agent Dashboard.app
+bun run licenses       # license check of every package that ships in the app
 ```
 
 | Path | |
@@ -104,3 +107,13 @@ bun run build:app      # dist/OMP Agent Dashboard.app
 | `plugins/agent-dashboard/` | Claude Code / omp plugin (commands, skill, hooks, omp extension) |
 
 State lives in `~/.omp-dash/state.json`; run output in `~/.omp-dash/runs/` on each host.
+
+## License
+
+[MIT](LICENSE) © GalaxyGliese.
+
+**Shipped dependencies.** The packages bundled into the app (React, react-markdown, remark-gfm and their dependencies, 102 in total) are all MIT, except `@ungap/structured-clone` (ISC). Both are permissive and compatible with MIT; there is no GPL code. `bun run licenses` re-checks this and fails if a copyleft or undeclared license appears. TypeScript (Apache-2.0) and the `@types` packages are development tools only and are not shipped.
+
+**Agent CLIs are not dependencies.** The dashboard starts `omp` (MIT), `codex` (Apache-2.0) and `claude` (proprietary, [Anthropic Commercial Terms](https://www.anthropic.com/legal/commercial-terms)) as separate programs that you install yourself. None of their code is included in this repository or in the app, and the plugin talks to them only through their documented plugin/hook interfaces.
+
+**Prebuilt app binaries.** `install.sh` builds the app on your own Mac, so this repository distributes source code only. The compiled `omp-dash` server inside the `.app` contains the [Bun](https://bun.com/docs/project/license) runtime: Bun is MIT, but it statically links JavaScriptCore/WebKit (LGPL-2) and tinycc (LGPL-2.1), plus libraries under permissive licenses listed on that page. If you redistribute a built `.app`, include those notices and follow the LGPL relinking terms described on Bun's license page.
