@@ -108,6 +108,10 @@ export interface Task {
 	files?: string[];
 	/** Folder its results are filed into; follow-ups, retries and subtasks inherit it. */
 	projectId?: string;
+	/** Result page this message was sent from: it belongs to that page's chat. */
+	resultId?: string;
+	/** Sent with Background on: the chat does not wait for its reply. */
+	background?: boolean;
 }
 
 /**
@@ -132,6 +136,21 @@ export interface ResultPage {
 	bytes: number;
 	/** Folder it is filed in; unset means unfiled. */
 	projectId?: string;
+}
+
+/** A follow-up resumes its parent's session; chains of them form one conversation. */
+export const isFollowUp = (t: Task): boolean => Boolean(t.resumeSessionId && t.parentTaskId);
+
+/**
+ * The chat under a result page, oldest first: the task that wrote the page, every message sent from the page,
+ * and every follow-up of those (including ones sent from a task's own panel).
+ */
+export function resultChat(tasks: Task[], page: ResultPage): Task[] {
+	const chat = tasks.filter(t => t.id === page.taskId || t.resultId === page.id);
+	for (let i = 0; i < chat.length; i++) {
+		for (const t of tasks) if (t.parentTaskId === chat[i]!.id && isFollowUp(t) && !chat.includes(t)) chat.push(t);
+	}
+	return chat.sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** A named folder grouping tasks and the result pages they produce. */

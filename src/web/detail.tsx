@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { type Activity, LOCAL_HOST_ID, type ResultPage, SERVICES, type State, type Task } from "../shared/types";
+import { type Activity, isFollowUp, LOCAL_HOST_ID, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
+import { isActive, PageChips, Thread } from "./chat";
 import { duration, fmtCost, fmtTokens } from "../shared/format";
 import { Markdown } from "./markdown";
 import { Frame, Modal, progressOf, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
@@ -22,22 +23,6 @@ function ActivityRow({ a }: { a: Activity }) {
 					{a.detail && <span className="act-detail block">{a.detail}</span>}
 				</span>
 			)}
-		</div>
-	);
-}
-
-/** A follow-up resumes its parent's session; chains of them form one conversation. */
-const isFollowUp = (t: Task): boolean => Boolean(t.resumeSessionId && t.parentTaskId);
-const isActive = (t: Task): boolean => t.status === "running" || t.status === "queued";
-
-function PageChips({ pages, onOpen }: { pages: ResultPage[]; onOpen: (id: string) => void }) {
-	return (
-		<div className="chips result-pages">
-			{pages.map(p => (
-				<button key={p.id} className="chip" onClick={() => onOpen(p.id)} title={p.path ?? "Final answer"}>
-					{p.kind === "file" ? "▤" : "◆"} {p.title}
-				</button>
-			))}
 		</div>
 	);
 }
@@ -255,38 +240,7 @@ export function TaskDetail({
 
 			{thread.length > 1 && (
 				<Frame title={<>Conversation <span className="dim">{thread.length} turns</span></>} accent="var(--success)">
-					<ol className="thread">
-						{thread.map(t => {
-							const turnPages = state.results.filter(r => r.taskId === t.id);
-							const p = progressOf(t.steps);
-							return (
-								<li key={t.id} className={`turn ${t.id === task.id ? "on" : ""}`}>
-									<button className="turn-prompt" onClick={() => onSelect(t.id)} title="Show this turn's plan and activity">
-										<span className="turn-who">You</span>
-										<span className="turn-text">{t.prompt}</span>
-									</button>
-									<div className="turn-reply">
-										<span className="turn-who" style={{ color: agent?.color }}>
-											{agent?.name ?? "Agent"}
-										</span>
-										{t.error ? (
-											<pre className="result err">{t.error}</pre>
-										) : t.result ? (
-											<div className="result-md">
-												<Markdown text={t.result} />
-											</div>
-										) : (
-											<span className="muted small">
-												<StatusIcon status={t.status} />{" "}
-												{t.status === "queued" ? "Waiting for the agent…" : t.status === "running" ? `Working…${p.total ? ` ${p.done}/${p.total}` : ""}` : "No reply."}
-											</span>
-										)}
-										{turnPages.length > 0 && <PageChips pages={turnPages} onOpen={onOpenResult} />}
-									</div>
-								</li>
-							);
-						})}
-					</ol>
+					<Thread turns={thread} state={state} current={task.id} onSelectTurn={onSelect} onOpenResult={onOpenResult} />
 				</Frame>
 			)}
 

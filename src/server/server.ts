@@ -12,6 +12,7 @@ import {
 	type ServerInfo,
 	type ServiceId,
 	SERVICES,
+	resultChat,
 	type Task,
 } from "../shared/types";
 import index from "../web/index.html";
@@ -145,6 +146,8 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			...(str(body.resumeSessionId) ? { resumeSessionId: str(body.resumeSessionId) } : {}),
 			...(str(body.parentTaskId) ? { parentTaskId: str(body.parentTaskId) } : {}),
 			...(projectId ? { projectId } : {}),
+			...(str(body.resultId) ? { resultId: str(body.resultId) } : {}),
+			...(body.background === true ? { background: true } : {}),
 		};
 		store.state.tasks.push(task);
 		store.changed();
@@ -345,7 +348,10 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			"/api/tasks/:id/retry": {
 				POST: guard(req => {
 					const t = taskOr404(req.params.id);
-					return json(createTask({ agentId: t.agentId, title: t.title, prompt: t.prompt, parentTaskId: t.parentTaskId, projectId: t.projectId }), 201);
+					return json(
+						createTask({ agentId: t.agentId, title: t.title, prompt: t.prompt, parentTaskId: t.parentTaskId, projectId: t.projectId, resultId: t.resultId, background: t.background }),
+						201,
+					);
 				}),
 			},
 			"/api/tasks/:id/followup": {
@@ -356,7 +362,15 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					const resumable = SERVICES.find(s => s.id === agent?.service)?.supportsResume;
 					if (!resumable || !t.sessionId) return fail("this task has no resumable session", 409);
 					return json(
-						createTask({ agentId: t.agentId, prompt: body.prompt, title: body.title, resumeSessionId: t.sessionId, parentTaskId: t.id, projectId: t.projectId }),
+						createTask({
+							agentId: t.agentId,
+							prompt: body.prompt,
+							title: body.title,
+							resumeSessionId: t.sessionId,
+							parentTaskId: t.id,
+							projectId: t.projectId,
+							resultId: t.resultId,
+						}),
 						201,
 					);
 				}),
@@ -473,6 +487,36 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					}
 					store.changed();
 					return json(page);
+				}),
+			},
+			/**
+			 * Chat under a result page (`prompt`, optional `agentId`, `background`). Continues the chosen agent's newest
+			 * session in this chat when its service can resume; otherwise starts a fresh run, which the runner hands
+			 * the page's text (a chat message without a session to resume is a hand-off).
+			 */
+			"/api/results/:id/chat": {
+				POST: guard(async req => {
+					const page = store.state.results.find(r => r.id === req.params.id);
+					if (!page) return fail("result not found", 404);
+					const body = (await req.json()) as Json;
+					const ref = str(body.agentId) || page.agentId;
+					const agent = findAgent(ref);
+					if (!agent) return fail(`no agent matches "${ref}"`, 404);
+					const prompt = str(body.prompt);
+					if (!prompt) return fail("prompt is required", 400);
+					const message = {
+						agentId: agent.id,
+						title: prompt.split("\n")[0]!.slice(0, 80),
+						resultId: page.id,
+						projectId: page.projectId,
+						background: body.background === true,
+					};
+					const resumable = SERVICES.find(s => s.id === agent.service)?.supportsResume;
+					const anchor = resumable ? resultChat(store.state.tasks, page).findLast(t => t.agentId === agent.id && t.sessionId) : undefined;
+					return json(
+						createTask(anchor ? { ...message, prompt, resumeSessionId: anchor.sessionId, parentTaskId: anchor.id } : { ...message, prompt, parentTaskId: page.taskId }),
+						201,
+					);
 				}),
 			},
 		},
