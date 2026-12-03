@@ -67,7 +67,7 @@ function ResultReader({
 	const [error, setError] = useState("");
 	const [source, setSource] = useState(false);
 	const [copied, setCopied] = useState(false);
-	// Mounted per page (keyed by id), so this loads once.
+	// Mounted per page (keyed by id); loads again when a chat turn rewrites the file.
 	useEffect(() => {
 		fetch(`/api/results/${page.id}`)
 			.then(async res => {
@@ -75,7 +75,7 @@ function ResultReader({
 				setText(await res.text());
 			})
 			.catch(err => setError(err instanceof Error ? err.message : String(err)));
-	}, [page.id]);
+	}, [page.id, page.updatedAt]);
 
 	const role = state.roles.find(r => r.id === page.roleId);
 	const task = state.tasks.find(t => t.id === page.taskId);
@@ -105,7 +105,8 @@ function ResultReader({
 						<span style={{ color: page.agentColor }}>{page.agentName}</span>
 						<RolePill role={role} />
 						<span className="dim">
-							{page.kind === "file" ? "file" : "final answer"} · {host} · {new Date(page.createdAt).toLocaleString()} · {fmtBytes(page.bytes)}
+							{page.kind === "file" ? "file" : "final answer"} · {host} · {new Date(page.createdAt).toLocaleString()}
+							{page.updatedAt ? ` · updated ${ago(page.updatedAt)}` : ""} · {fmtBytes(page.bytes)}
 						</span>
 					</div>
 					{page.path && (
@@ -176,7 +177,7 @@ export function ResultsView({
 	/** "new", or the id of the folder being renamed (ids survive live state updates; objects do not). */
 	const [naming, setNaming] = useState<string | undefined>();
 	const [error, setError] = useState("");
-	const pages = useMemo(() => [...state.results].sort((a, b) => b.createdAt - a.createdAt), [state.results]);
+	const pages = useMemo(() => [...state.results].sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)), [state.results]);
 	const projects = useMemo(() => [...state.projects].sort((a, b) => a.name.localeCompare(b.name)), [state.projects]);
 	// A deleted folder falls back to everything.
 	const folder: FolderFilter = wanted === "all" || wanted === "unfiled" || projects.some(p => p.id === wanted) ? wanted : "all";
@@ -269,7 +270,7 @@ export function ResultsView({
 										<span style={{ color: p.agentColor }}>{p.agentName}</span>
 										<span className="dim">
 											{where && <>▸ {where} · </>}
-											{ago(p.createdAt)} · {fmtBytes(p.bytes)}
+											{ago(p.updatedAt ?? p.createdAt)} · {fmtBytes(p.bytes)}
 										</span>
 									</span>
 								</button>

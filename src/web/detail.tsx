@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Activity, isFollowUp, LOCAL_HOST_ID, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
-import { isActive, PageChips, Thread } from "./chat";
+import { ApprovalHint, isActive, PageChips, Thread } from "./chat";
 import { duration, fmtCost, fmtTokens } from "../shared/format";
 import { Markdown } from "./markdown";
 import { Frame, Modal, progressOf, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
@@ -224,6 +224,7 @@ export function TaskDetail({
 				</Frame>
 			)}
 
+			{thread.length === 1 && <ApprovalHint task={task} state={state} />}
 			{thread.length === 1 && task.error && (
 				<Frame title="Error" accent="var(--error)">
 					<pre className="result">{task.error}</pre>

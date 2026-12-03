@@ -134,6 +134,8 @@ export interface ResultPage {
 	hostId: string;
 	createdAt: number;
 	bytes: number;
+	/** When a chat turn last rewrote the file (the page keeps its place in the chat). */
+	updatedAt?: number;
 	/** Folder it is filed in; unset means unfiled. */
 	projectId?: string;
 }

@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type Agent, type ResultPage, type Task, workspaceOf } from "../shared/types";
+import { type Agent, isFollowUp, type ResultPage, type Task, workspaceOf } from "../shared/types";
 import { DATA_DIR } from "./env";
 import { hostFor, readHostFile } from "./ssh";
 import { newId, type Store } from "./store";
@@ -64,13 +64,29 @@ async function savePage(store: Store, source: PageSource, meta: Pick<ResultPage,
 }
 
 /**
- * Copies a finished task's answer and the Markdown files it wrote into the dashboard's result pages.
+ * The page whose chat a task belongs to: the page it was sent from, or the nearest page up its follow-up chain.
+ * Its reply stays in that chat instead of becoming a page of its own.
+ */
+function chatPageOf(store: Store, task: Task): ResultPage | undefined {
+	const { results, tasks } = store.state;
+	for (let t: Task | undefined = task; t; t = isFollowUp(t) ? tasks.find(p => p.id === t?.parentTaskId) : undefined) {
+		const turn = t;
+		const page = results.find(r => r.id === turn.resultId || (turn !== task && r.taskId === turn.id));
+		if (page) return page;
+	}
+	return undefined;
+}
+
+/**
+ * Copies a finished task's answer and the Markdown files it wrote into the dashboard's result pages. A turn of a
+ * page's chat adds no answer page (the reply is in the chat), and a file it revises updates that file's page.
  * Returns one message per file that could not be read (moved or deleted, host unreachable).
  */
 export async function collectResults(store: Store, task: Task, agent: Agent): Promise<string[]> {
 	const source = sourceOf(task, agent);
+	const inChat = chatPageOf(store, task) !== undefined;
 	const answer = task.result?.trim();
-	if (answer) await savePage(store, source, { kind: "answer", title: task.title }, answer);
+	if (answer && !inChat) await savePage(store, source, { kind: "answer", title: task.title }, answer);
 
 	const failures: string[] = [];
 	const files = new Set((task.files ?? []).filter(f => MARKDOWN.test(f)));
@@ -78,7 +94,16 @@ export async function collectResults(store: Store, task: Task, agent: Agent): Pr
 	const host = hostFor(store.state.hosts, agent.hostId);
 	for (const path of files) {
 		try {
-			await savePage(store, source, { kind: "file", title: basename(path), path }, await readHostFile(host, workspaceOf(agent), path, MAX_FILE_BYTES));
+			const text = await readHostFile(host, workspaceOf(agent), path, MAX_FILE_BYTES);
+			const page = inChat ? store.state.results.find(r => r.kind === "file" && r.path === path && r.agentId === agent.id && r.hostId === source.hostId) : undefined;
+			if (!page) {
+				await savePage(store, source, { kind: "file", title: basename(path), path }, text);
+				continue;
+			}
+			await Bun.write(resultFile(page.id), text);
+			page.bytes = Buffer.byteLength(text);
+			page.updatedAt = Date.now();
+			store.changed();
 		} catch (err) {
 			failures.push(`${path}: ${err instanceof Error ? err.message : String(err)}`);
 		}
@@ -86,11 +111,11 @@ export async function collectResults(store: Store, task: Task, agent: Agent): Pr
 	return failures;
 }
 
-/** One-time import of answers from tasks that finished before result pages existed. */
+/** One-time import of answers from tasks that finished before result pages existed (chat turns excepted, as above). */
 export async function backfillAnswers(store: Store): Promise<void> {
 	for (const task of store.state.tasks) {
 		const answer = task.status === "done" ? task.result?.trim() : undefined;
-		if (!answer) continue;
+		if (!answer || chatPageOf(store, task)) continue;
 		const agent = store.state.agents.find(a => a.id === task.agentId);
 		await savePage(store, sourceOf(task, agent), { kind: "answer", title: task.title }, answer);
 	}

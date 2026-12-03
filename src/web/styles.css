@@ -672,6 +672,21 @@ input.center {
 .result-md .markdown {
 	font-size: 13.5px;
 }
+.approval-hint {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	margin: 10px 0;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+	background: color-mix(in srgb, var(--warning) 9%, transparent);
+	border-radius: 6px;
+	color: var(--text);
+	font-size: 12.5px;
+}
+.approval-hint button {
+	flex-shrink: 0;
+}
 .result-pages {
 	margin-top: 10px;
 }
@@ -1058,6 +1073,29 @@ input.center {
 }
 .followup textarea {
 	background: var(--panel);
+}
+/* Under a result, replies read like the document above them: full length, same type, same column. */
+.result-chat .thread {
+	gap: 32px;
+}
+.result-chat .turn {
+	padding-left: 0;
+	border-left: 0;
+	gap: 12px;
+}
+.result-chat .turn + .turn {
+	padding-top: 28px;
+	border-top: 1px solid var(--border);
+}
+.result-chat .result-md {
+	max-height: none;
+	overflow: visible;
+}
+.result-chat .result-md .markdown {
+	font-size: 15px;
+}
+.result-chat .turn-reply > .turn-who {
+	margin-bottom: 10px;
 }
 /* Chat under a result page: same column as the document above it. */
 .result-chat {

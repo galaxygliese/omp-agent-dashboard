@@ -1,10 +1,39 @@
 import { useEffect, useRef, useState } from "react";
-import { type ResultPage, resultChat, SERVICES, type State, type Task } from "../shared/types";
+import { LOCAL_HOST_ID, type ResultPage, resultChat, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
 import { Markdown } from "./markdown";
 import { progressOf, RolePill, StatusIcon } from "./ui";
 
 export const isActive = (t: Task): boolean => t.status === "running" || t.status === "queued";
+
+/** What omp ("requires approval but no interactive UI") and Claude Code ("…haven't granted it yet") log when a headless run is refused a tool. */
+const APPROVAL_REFUSED = /requires approval|haven't granted it yet/i;
+
+/**
+ * A Safe agent's finished run that was refused a tool needing approval (shell, scripts, sub-agents): background
+ * runs can't ask, so it can never get them. Says so and offers Full autonomy, after an explicit confirm.
+ */
+export function ApprovalHint({ task, state }: { task: Task; state: State }) {
+	const agent = state.agents.find(a => a.id === task.agentId);
+	if (agent?.autonomy !== "safe" || isActive(task)) return null;
+	if (![task.result, task.error, ...task.activity.map(a => a.detail)].some(s => s && APPROVAL_REFUSED.test(s))) return null;
+	const host = agent.hostId === LOCAL_HOST_ID ? "this Mac" : (state.hosts.find(h => h.id === agent.hostId)?.name ?? "its host");
+	const allow = () => {
+		if (!confirm(`Switch ${agent.name} to Full autonomy?\n\nIt will run shell commands, scripts and sub-agents on ${host} without asking.`)) return;
+		api(`/api/agents/${agent.id}`, "PATCH", { autonomy: "full" }).catch(err => alert(err instanceof Error ? err.message : String(err)));
+	};
+	return (
+		<div className="approval-hint">
+			<span>
+				⚠ {agent.name} is in <b>Safe</b> mode: commands that need approval (shell, scripts, sub-agents) are refused, because background runs can't ask you. Switch it to <b>Full</b>, then reply to
+				continue.
+			</span>
+			<button type="button" onClick={allow}>
+				Switch to Full
+			</button>
+		</div>
+	);
+}
 
 export function PageChips({ pages, onOpen }: { pages: ResultPage[]; onOpen: (id: string) => void }) {
 	return (
@@ -66,6 +95,7 @@ export function Thread({
 								</span>
 							)}
 							{pages.length > 0 && <PageChips pages={pages} onOpen={onOpenResult} />}
+							<ApprovalHint task={t} state={state} />
 						</div>
 					</li>
 				);
@@ -157,7 +187,7 @@ export function ResultChat({
 						</select>
 						<RolePill role={state.roles.find(r => r.id === agent?.roleId)} />
 					</label>
-					<label className="chat-bg" title="Queue the message as a task; the chat does not wait for its reply, and the answer also lands in Tasks and Results.">
+					<label className="chat-bg" title="Queue the message as a task; the chat does not wait for its reply, which appears here when it is done.">
 						<input type="checkbox" checked={background} onChange={e => setBackground(e.target.checked)} />
 						Background
 					</label>

@@ -290,8 +290,8 @@ export function AgentForm({ state, info, agent, onClose }: { state: State; info?
 					</div>
 					<small className="muted">
 						{autonomy === "safe"
-							? "File edits are allowed; actions that need approval are refused (runs are headless)."
-							: "Skips every approval (yolo / bypassPermissions). Use on trusted repos or sandboxes."}
+							? "File edits only. Shell commands, scripts and sub-agents need approval, which background runs can't give, so they are refused."
+							: "Runs shell commands, scripts and sub-agents without asking (yolo / bypassPermissions). Use on trusted repos or sandboxes."}
 					</small>
 				</label>
 				<label>
