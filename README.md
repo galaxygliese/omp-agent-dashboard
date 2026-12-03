@@ -15,7 +15,7 @@ A macOS dashboard for running a team of coding agents — **omp**, **Claude Code
 - **Chat under a result**: ask about a page right below it. Messages go to the agent that wrote it, continuing its session; pick another agent and it gets the page's text with its first message. Replies show up in the chat; tick *Background* to queue a message without waiting for the reply in progress.
 - **Folders** group results by project: pick a folder when you create a task and its results land there, along with those of its follow-ups, retries and subtasks. Move a result between folders from the reader; deleting a folder keeps its results, unfiled.
 - **Background runs**: every task runs detached (`nohup` in its own session) on its host with output in `~/.omp-dash/runs/<task>/`. Quit the app, sleep the laptop, drop the SSH connection: the run continues and the dashboard re-attaches where it left off.
-- **SSH hosts**: import from `~/.ssh/config` or omp's `~/.omp/ssh.json`; the dashboard probes which CLIs each host has.
+- **SSH hosts**: import from `~/.ssh/config` or omp's `~/.omp/ssh.json`; the dashboard probes which CLIs each host has. Password-only hosts work like Terminal or VS Code: where the connection fails (host card, folder browser), *Log in with password* opens a session that every later command reuses until the network drops. Tick *Remember* to install the dashboard's own key (`~/.omp-dash/ssh/id_ed25519`) so it never asks again. The password is never saved.
 - **Live sessions**: with the plugin installed, your interactive Claude Code and omp terminal sessions appear in the *Live* view with their todo progress.
 - **Follow-ups** resume the same Claude Code / omp session.
 - **Slack**: task results, failures and "needs input" pings posted to a channel.
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/galaxygliese/omp-agent-dashboard/ma
 
 Needs macOS 13+, Xcode Command Line Tools (for `swiftc`) and git; Bun is installed if missing. The script builds the app, installs it to `/Applications` (or `~/Applications`), links the `omp-dash` CLI into `~/.local/bin`, and adds the plugin to Claude Code and omp when they are installed. From a checkout, `./install.sh` does the same with your local source.
 
-Each host needs the agent CLIs you want to use, installed and logged in (`claude`, `codex`, `omp`). SSH hosts must accept key-based login (the dashboard uses `BatchMode=yes`).
+Each host needs the agent CLIs you want to use, installed and logged in (`claude`, `codex`, `omp`). SSH hosts need key-based login (the dashboard uses `BatchMode=yes`) or a password session opened from the app.
 
 ## Plugin (Claude Code and omp)
 

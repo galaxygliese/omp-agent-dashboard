@@ -42,8 +42,64 @@ interface DirListing {
 /** Paths under the host's home are stored as `~/…` so they survive a different home location. */
 const tildify = (path: string, home: string): string => (path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
+/**
+ * Password prompt for an SSH host that has no key login, like Terminal or VS Code ask. The server logs in once and
+ * keeps the session open for every later command; "remember" also installs the dashboard's key so it never asks again.
+ * Not a <form>: it also sits inside the agent form (folder browser), and forms can't nest.
+ */
+export function PasswordLogin({ host, onDone, onCancel }: { host: Host; onDone: () => void; onCancel?: () => void }) {
+	const [password, setPassword] = useState("");
+	const [remember, setRemember] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const submit = () => {
+		if (!password || busy) return;
+		setBusy(true);
+		setError("");
+		api(`/api/hosts/${host.id}/password`, "POST", { password, remember })
+			.then(onDone)
+			.catch(err => {
+				setError(err instanceof Error ? err.message : String(err));
+				setBusy(false);
+			});
+	};
+	return (
+		<div className="password-login">
+			<input
+				type="password"
+				autoFocus
+				autoComplete="current-password"
+				value={password}
+				onChange={e => setPassword(e.target.value)}
+				onKeyDown={e => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						submit();
+					} else if (e.key === "Escape") onCancel?.();
+				}}
+				placeholder={`Password for ${host.target}`}
+				disabled={busy}
+			/>
+			<button type="button" className="primary" onClick={submit} disabled={busy || !password}>
+				{busy ? "Connecting…" : "Connect"}
+			</button>
+			{onCancel && (
+				<button type="button" className="ghost" onClick={onCancel} disabled={busy}>
+					Cancel
+				</button>
+			)}
+			<label className="password-remember">
+				<input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} disabled={busy} />
+				Remember on this Mac (installs a key on the host, so the app never asks again)
+			</label>
+			{error && <div className="err small">{error}</div>}
+			<small className="dim">Stays connected until the network drops or the host restarts, like a Terminal session. The password is not saved.</small>
+		</div>
+	);
+}
+
 /** Folder browser for the agent's host (local or over SSH). */
-function DirBrowser({ hostId, start, onPick, onCancel }: { hostId: string; start: string; onPick: (path: string) => void; onCancel: () => void }) {
+function DirBrowser({ host, hostId, start, onPick, onCancel }: { host?: Host; hostId: string; start: string; onPick: (path: string) => void; onCancel: () => void }) {
 	const [listing, setListing] = useState<DirListing>();
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
@@ -75,6 +131,7 @@ function DirBrowser({ hostId, start, onPick, onCancel }: { hostId: string; start
 				{loading && <Spinner />}
 			</div>
 			{error && <div className="error-box">{error}</div>}
+			{host && /Permission denied|Host key verification failed/.test(error) && <PasswordLogin host={host} onDone={() => void open(listing?.path ?? start)} />}
 			<ul className="dir-list">
 				{parent && (
 					<li>
@@ -207,6 +264,7 @@ export function AgentForm({ state, info, agent, onClose }: { state: State; info?
 				{browsing && (
 					<DirBrowser
 						key={hostId}
+						host={state.hosts.find(h => h.id === hostId)}
 						hostId={hostId}
 						start={cwd.trim() || "~"}
 						onPick={path => {

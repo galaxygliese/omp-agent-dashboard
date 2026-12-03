@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Agent, type ExternalSession, type Host, LOCAL_HOST_ID, type Role, SERVICES, type ServerInfo, type State, type Task, type TaskStatus, workspaceOf } from "../shared/types";
 import { api } from "./api";
-import { HostForm, RoleForm } from "./forms";
+import { HostForm, PasswordLogin, RoleForm } from "./forms";
 import { duration } from "../shared/format";
 import { ago, Frame, progressOf, RolePill, Spinner, StatusIcon, StepBar, StepGlyph, useClock } from "./ui";
 
@@ -274,6 +274,7 @@ export function HostsView({ state, info }: { state: State; info?: ServerInfo }) 
 	const [editing, setEditing] = useState<Host | "new" | undefined>();
 	const [testing, setTesting] = useState<string>("");
 	const [error, setError] = useState("");
+	const [loggingIn, setLoggingIn] = useState("");
 	const test = async (h: Host) => {
 		setTesting(h.id);
 		try {
@@ -317,6 +318,15 @@ export function HostsView({ state, info }: { state: State; info?: ServerInfo }) 
 							<div className={`small ${h.check.ok ? "dim" : "err"}`}>
 								{h.check.message} · {ago(h.check.at)}
 							</div>
+						)}
+						{loggingIn === h.id ? (
+							<PasswordLogin host={h} onDone={() => setLoggingIn("")} onCancel={() => setLoggingIn("")} />
+						) : (
+							h.check?.ok === false && (
+								<button className="link" onClick={() => setLoggingIn(h.id)}>
+									⚿ Log in with password
+								</button>
+							)
 						)}
 						<footer className="agent-foot">
 							<span className="dim small">{state.agents.filter(a => a.hostId === h.id).length} agents</span>

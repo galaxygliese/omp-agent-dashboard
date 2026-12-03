@@ -21,7 +21,7 @@ import { ingestHook } from "./hooks";
 import { sendTestMessage } from "./notify";
 import { backfillAnswers, deleteResult, downloadName, resultFile } from "./results";
 import { Runner } from "./runner";
-import { discoverHosts, hostFor, listDirs, probeHost } from "./ssh";
+import { DASHBOARD_KEY, discoverHosts, hostFor, installDashboardKey, listDirs, openPasswordSession, probeHost } from "./ssh";
 import { newId, Store } from "./store";
 
 type Json = Record<string, unknown>;
@@ -311,6 +311,24 @@ export async function serve(port: number, hostname: string): Promise<void> {
 				POST: guard(async req => {
 					const host = store.state.hosts.find(h => h.id === req.params.id);
 					if (!host) return fail("host not found", 404);
+					return json(await testHost(host));
+				}),
+			},
+			/**
+			 * Password login (`password`, optional `remember`): opens a shared session that later commands reuse, like
+			 * Terminal or VS Code. `remember` also installs the dashboard's key, so the host never asks again. Nothing keeps the password.
+			 */
+			"/api/hosts/:id/password": {
+				POST: guard(async req => {
+					const host = store.state.hosts.find(h => h.id === req.params.id);
+					if (!host) return fail("host not found", 404);
+					const { password, remember } = (await req.json()) as Json;
+					if (typeof password !== "string" || !password) return fail("password is required", 400);
+					await openPasswordSession(host, password);
+					if (remember === true) {
+						await installDashboardKey(host);
+						host.identityFile = DASHBOARD_KEY;
+					}
 					return json(await testHost(host));
 				}),
 			},

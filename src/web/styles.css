@@ -377,12 +377,19 @@ input.center {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 	gap: 22px 16px;
-	align-items: start;
+	/* Cards in a row share its height; each card's footer sits at the bottom, so buttons line up. */
+	align-items: stretch;
 }
 .agent-card {
+	display: flex;
+	flex-direction: column;
 	transition:
 		border-color 0.15s,
 		box-shadow 0.15s;
+}
+.agent-card > .agent-foot {
+	margin-top: auto;
+	padding-top: 12px;
 }
 .agent-card:hover {
 	border-color: var(--border-strong);
@@ -409,11 +416,20 @@ input.center {
 }
 .agent-meta {
 	display: flex;
-	flex-wrap: wrap;
 	gap: 6px;
 	color: var(--muted);
 	font-size: 12px;
 	align-items: center;
+	white-space: nowrap;
+}
+/* One line on every card: the workspace path gives way (full path in its tooltip). */
+.agent-meta .path {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: none;
+}
+.agent-meta .badge {
+	flex-shrink: 0;
 }
 .path {
 	color: var(--cyan);
@@ -1250,6 +1266,34 @@ input.center {
 	margin: 0;
 	color: var(--muted);
 	white-space: pre-wrap;
+}
+.password-login {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	margin: 8px 0 4px;
+}
+.password-login input {
+	flex: 1 1 180px;
+	width: auto;
+}
+.password-login .err,
+.password-login small,
+.password-remember {
+	flex-basis: 100%;
+}
+.password-remember {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12.5px;
+	color: var(--muted);
+}
+.password-remember input {
+	flex: none;
+	width: auto;
+	margin: 0;
 }
 .host-line {
 	margin: 4px 0 8px;
