@@ -3,7 +3,7 @@ import type { Agent } from "../shared/types";
 import { useLiveState } from "./api";
 import { TaskDetail } from "./detail";
 import { AgentForm, TaskForm } from "./forms";
-import { ResultsView } from "./results";
+import { type FolderFilter, ResultsView } from "./results";
 import { SettingsView } from "./settings";
 import { Spinner } from "./ui";
 import { AgentsView, BoardView, HostsView, LiveView, RolesView } from "./views";
@@ -27,10 +27,12 @@ export function App() {
 	const [tab, setTab] = useState<Tab>(() => (localStorage.getItem("tab") as Tab) || "agents");
 	const [taskId, setTaskId] = useState<string | undefined>();
 	const [resultId, setResultId] = useState<string | undefined>();
+	const [folder, setFolder] = useState<FolderFilter>(() => localStorage.getItem("folder") || "all");
 	const [agentForm, setAgentForm] = useState<Agent | "new" | undefined>();
 	const [taskForm, setTaskForm] = useState<{ agentId?: string } | undefined>();
 
 	useEffect(() => localStorage.setItem("tab", tab), [tab]);
+	useEffect(() => localStorage.setItem("folder", folder), [folder]);
 	const openTask = useCallback((id: string) => setTaskId(id), []);
 	const openResult = useCallback((id: string) => {
 		setResultId(id);
@@ -124,7 +126,9 @@ export function App() {
 						/>
 					)}
 					{tab === "board" && <BoardView state={state} onOpenTask={openTask} selected={taskId} />}
-					{tab === "results" && <ResultsView state={state} selected={resultId} onSelect={selectResult} onOpenTask={openTask} />}
+					{tab === "results" && (
+						<ResultsView state={state} selected={resultId} onSelect={selectResult} onOpenTask={openTask} folder={folder} onFolder={setFolder} />
+					)}
 					{tab === "roles" && <RolesView state={state} />}
 					{tab === "hosts" && <HostsView state={state} info={info} />}
 					{tab === "live" && <LiveView state={state} />}
@@ -146,7 +150,16 @@ export function App() {
 			</footer>
 
 			{agentForm && <AgentForm state={state} info={info} agent={agentForm === "new" ? undefined : agentForm} onClose={() => setAgentForm(undefined)} />}
-			{taskForm && <TaskForm state={state} agentId={taskForm.agentId} onClose={() => setTaskForm(undefined)} onCreated={openTask} />}
+			{taskForm && (
+				<TaskForm
+					state={state}
+					agentId={taskForm.agentId}
+					// New tasks default to the folder being browsed in Results.
+					projectId={state.projects.some(p => p.id === folder) ? folder : undefined}
+					onClose={() => setTaskForm(undefined)}
+					onCreated={openTask}
+				/>
+			)}
 		</div>
 	);
 }

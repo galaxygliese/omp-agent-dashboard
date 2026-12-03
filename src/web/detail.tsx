@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Activity, LOCAL_HOST_ID, SERVICES, type State, type Task } from "../shared/types";
+import { type Activity, LOCAL_HOST_ID, type ResultPage, SERVICES, type State, type Task } from "../shared/types";
 import { api } from "./api";
 import { duration, fmtCost, fmtTokens } from "../shared/format";
 import { Markdown } from "./markdown";
@@ -22,6 +22,22 @@ function ActivityRow({ a }: { a: Activity }) {
 					{a.detail && <span className="act-detail block">{a.detail}</span>}
 				</span>
 			)}
+		</div>
+	);
+}
+
+/** A follow-up resumes its parent's session; chains of them form one conversation. */
+const isFollowUp = (t: Task): boolean => Boolean(t.resumeSessionId && t.parentTaskId);
+const isActive = (t: Task): boolean => t.status === "running" || t.status === "queued";
+
+function PageChips({ pages, onOpen }: { pages: ResultPage[]; onOpen: (id: string) => void }) {
+	return (
+		<div className="chips result-pages">
+			{pages.map(p => (
+				<button key={p.id} className="chip" onClick={() => onOpen(p.id)} title={p.path ?? "Final answer"}>
+					{p.kind === "file" ? "▤" : "◆"} {p.title}
+				</button>
+			))}
 		</div>
 	);
 }
@@ -61,15 +77,26 @@ export function TaskDetail({
 
 	if (!task) return null;
 	const agent = state.agents.find(a => a.id === task.agentId);
+	const project = state.projects.find(p => p.id === task.projectId);
 	const role = state.roles.find(r => r.id === agent?.roleId);
 	const host = agent?.hostId === LOCAL_HOST_ID ? "local" : state.hosts.find(h => h.id === agent?.hostId)?.name;
-	const children = state.tasks.filter(t => t.parentTaskId === task.id);
+	const children = state.tasks.filter(t => t.parentTaskId === task.id && !isFollowUp(t));
 	const parent = task.parentTaskId ? state.tasks.find(t => t.id === task.parentTaskId) : undefined;
 	const { done, total } = progressOf(task.steps);
 	const activity = full && full.length >= task.activity.length ? full : task.activity;
-	const finished = task.status !== "running" && task.status !== "queued";
-	const resumable = SERVICES.find(s => s.id === agent?.service)?.supportsResume && task.sessionId && finished;
+	const finished = !isActive(task);
 	const pages = state.results.filter(r => r.taskId === task.id);
+
+	// The conversation this task belongs to: its root plus every follow-up below it, oldest first.
+	let root = task;
+	for (let up = parent; isFollowUp(root) && up; up = state.tasks.find(t => t.id === root.parentTaskId)) root = up;
+	const thread = [root];
+	for (let i = 0; i < thread.length; i++) thread.push(...state.tasks.filter(t => t.parentTaskId === thread[i]!.id && isFollowUp(t)));
+	thread.sort((a, b) => a.createdAt - b.createdAt);
+	// Replies continue from the newest finished turn that has a session; never branch from an older one.
+	const replying = thread.some(isActive);
+	const anchor = [...thread].reverse().find(t => t.sessionId && !isActive(t));
+	const canReply = SERVICES.find(s => s.id === agent?.service)?.supportsResume && (replying || anchor);
 
 	const act = async (fn: () => Promise<unknown>) => {
 		setError("");
@@ -80,10 +107,10 @@ export function TaskDetail({
 		}
 	};
 	const sendFollowUp = () => {
-		if (!task || sending || !followUp.trim()) return;
+		if (!anchor || replying || sending || !followUp.trim()) return;
 		setSending(true);
 		void act(async () => {
-			const next = await api<Task>(`/api/tasks/${task.id}/followup`, "POST", { prompt: followUp });
+			const next = await api<Task>(`/api/tasks/${anchor.id}/followup`, "POST", { prompt: followUp });
 			setFollowUp("");
 			onSelect(next.id);
 		}).finally(() => setSending(false));
@@ -115,6 +142,7 @@ export function TaskDetail({
 				<span className="dim">
 					{agent?.service}@{host}
 				</span>
+				{project && <span className="dim">▸ {project.name}</span>}
 				<span className={`badge s-${task.status}`}>{task.status}</span>
 				{task.startedAt && <span className="dim">⏱ {duration(task.startedAt, task.endedAt)}</span>}
 				{fmtCost(task.costUsd) && <span className="dim">{fmtCost(task.costUsd)}</span>}
@@ -147,7 +175,7 @@ export function TaskDetail({
 			</div>
 			{error && <div className="error-box">{error}</div>}
 
-			{parent && (
+			{parent && !isFollowUp(task) && (
 				<button className="link" onClick={() => onSelect(parent.id)}>
 					↖ from: {parent.title}
 				</button>
@@ -211,30 +239,59 @@ export function TaskDetail({
 				</Frame>
 			)}
 
-			{task.error && (
+			{thread.length === 1 && task.error && (
 				<Frame title="Error" accent="var(--error)">
 					<pre className="result">{task.error}</pre>
 				</Frame>
 			)}
-			{!task.error && task.result && (
+			{thread.length === 1 && !task.error && task.result && (
 				<Frame title="Result" accent="var(--success)" right={pages.length > 0 ? <span className="dim">{pages.length} in Results</span> : undefined}>
 					<div className="result-md">
 						<Markdown text={task.result} />
 					</div>
-					{pages.length > 0 && (
-						<div className="chips result-pages">
-							{pages.map(p => (
-								<button key={p.id} className="chip" onClick={() => onOpenResult(p.id)} title={p.path ?? "Final answer"}>
-									{p.kind === "file" ? "▤" : "◆"} {p.title}
-								</button>
-							))}
-						</div>
-					)}
+					{pages.length > 0 && <PageChips pages={pages} onOpen={onOpenResult} />}
 				</Frame>
 			)}
 
-			{resumable && (
-				<Frame title={`Follow up with ${agent?.name ?? "this agent"} · same session`}>
+			{thread.length > 1 && (
+				<Frame title={<>Conversation <span className="dim">{thread.length} turns</span></>} accent="var(--success)">
+					<ol className="thread">
+						{thread.map(t => {
+							const turnPages = state.results.filter(r => r.taskId === t.id);
+							const p = progressOf(t.steps);
+							return (
+								<li key={t.id} className={`turn ${t.id === task.id ? "on" : ""}`}>
+									<button className="turn-prompt" onClick={() => onSelect(t.id)} title="Show this turn's plan and activity">
+										<span className="turn-who">You</span>
+										<span className="turn-text">{t.prompt}</span>
+									</button>
+									<div className="turn-reply">
+										<span className="turn-who" style={{ color: agent?.color }}>
+											{agent?.name ?? "Agent"}
+										</span>
+										{t.error ? (
+											<pre className="result err">{t.error}</pre>
+										) : t.result ? (
+											<div className="result-md">
+												<Markdown text={t.result} />
+											</div>
+										) : (
+											<span className="muted small">
+												<StatusIcon status={t.status} />{" "}
+												{t.status === "queued" ? "Waiting for the agent…" : t.status === "running" ? `Working…${p.total ? ` ${p.done}/${p.total}` : ""}` : "No reply."}
+											</span>
+										)}
+										{turnPages.length > 0 && <PageChips pages={turnPages} onOpen={onOpenResult} />}
+									</div>
+								</li>
+							);
+						})}
+					</ol>
+				</Frame>
+			)}
+
+			{canReply && (
+				<Frame title={`Reply to ${agent?.name ?? "this agent"} · same session`}>
 					<form
 						className="followup"
 						onSubmit={e => {
@@ -246,16 +303,16 @@ export function TaskDetail({
 							rows={3}
 							value={followUp}
 							onChange={e => setFollowUp(e.target.value)}
-							placeholder="Ask for changes, next steps… (⌘↵)"
+							placeholder={replying ? `${agent?.name ?? "The agent"} is still replying; you can send once it's done.` : "Ask for changes, next steps… (⌘↵)"}
 							onKeyDown={e => {
 								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendFollowUp();
 							}}
 						/>
 						<footer className="form-foot">
-							<small className="muted">Resumes the same session · ⌘↵ to send</small>
+							<small className="muted">Continues the conversation in the same session · ⌘↵ to send</small>
 							<span className="spacer" />
-							<button type="submit" className="primary" disabled={sending || !followUp.trim()}>
-								{sending ? "Sending…" : "Send follow-up"}
+							<button type="submit" className="primary" disabled={replying || sending || !followUp.trim()}>
+								{sending ? "Sending…" : replying ? "Replying…" : "Send"}
 							</button>
 						</footer>
 					</form>

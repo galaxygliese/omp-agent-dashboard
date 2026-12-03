@@ -15,7 +15,8 @@ Usage:
   omp-dash open                            Open the desktop app (or the web UI)
   omp-dash status [--json]                 Agents and their current tasks
   omp-dash dispatch <agent> <prompt...>    Queue a task for an agent (name or prefix)
-        [--title T] [--wait]               --wait blocks until it finishes and prints the result
+        [--title T] [--project F]          --project files it and its results in folder F
+        [--wait]                           --wait blocks until it finishes and prints the result
   omp-dash task <id> [--json]              Show one task: status, steps, result
 `;
 
@@ -26,6 +27,7 @@ const { values, positionals } = parseArgs({
 		port: { type: "string" },
 		host: { type: "string" },
 		title: { type: "string" },
+		project: { type: "string" },
 		wait: { type: "boolean" },
 		json: { type: "boolean" },
 		help: { type: "boolean", short: "h" },
@@ -125,7 +127,7 @@ async function main(): Promise<void> {
 			await ensureServer();
 			const task = await api<Task>("/api/tasks", {
 				method: "POST",
-				body: JSON.stringify({ agent, prompt: words.join(" "), title: values.title }),
+				body: JSON.stringify({ agent, prompt: words.join(" "), title: values.title, project: values.project }),
 			});
 			const agents = await api<Agent[]>("/api/agents");
 			console.log(`Queued "${task.title}" for ${agents.find(a => a.id === task.agentId)?.name} (task ${task.id})`);

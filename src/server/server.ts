@@ -7,6 +7,7 @@ import {
 	type Host,
 	LOCAL_HOST_ID,
 	NOTIFY_EVENTS,
+	type Project,
 	type Role,
 	type ServerInfo,
 	type ServiceId,
@@ -106,11 +107,31 @@ export async function serve(port: number, hostname: string): Promise<void> {
 		};
 	};
 
+	/** `projectId` (UI) or `project` (CLI: folder name, case-insensitive). Empty means unfiled. */
+	const projectFor = (body: Json): string | undefined => {
+		const ref = str(body.projectId) || str(body.project);
+		if (!ref) return undefined;
+		const name = ref.toLowerCase();
+		const project = store.state.projects.find(p => p.id === ref) ?? store.state.projects.find(p => p.name.toLowerCase() === name);
+		if (!project) throw new Error(`no folder matches "${ref}"`);
+		return project.id;
+	};
+
+	const projectName = (body: Json, self?: Project): string => {
+		const name = str(body.name);
+		if (!name) throw new Error("folder name is required");
+		if (name.length > 60) throw new Error("folder name is too long (60 characters max)");
+		const lower = name.toLowerCase();
+		if (store.state.projects.some(p => p !== self && p.name.toLowerCase() === lower)) throw new Error(`a folder named "${name}" already exists`);
+		return name;
+	};
+
 	const createTask = (body: Json): Task => {
 		const agent = findAgent(String(body.agentId ?? body.agent ?? ""));
 		if (!agent) throw new Error(`no agent matches "${body.agentId ?? body.agent ?? ""}"`);
 		const prompt = str(body.prompt);
 		if (!prompt) throw new Error("prompt is required");
+		const projectId = projectFor(body);
 		const task: Task = {
 			id: newId(),
 			agentId: agent.id,
@@ -123,6 +144,7 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			activityCount: 0,
 			...(str(body.resumeSessionId) ? { resumeSessionId: str(body.resumeSessionId) } : {}),
 			...(str(body.parentTaskId) ? { parentTaskId: str(body.parentTaskId) } : {}),
+			...(projectId ? { projectId } : {}),
 		};
 		store.state.tasks.push(task);
 		store.changed();
@@ -323,7 +345,7 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			"/api/tasks/:id/retry": {
 				POST: guard(req => {
 					const t = taskOr404(req.params.id);
-					return json(createTask({ agentId: t.agentId, title: t.title, prompt: t.prompt, parentTaskId: t.parentTaskId }), 201);
+					return json(createTask({ agentId: t.agentId, title: t.title, prompt: t.prompt, parentTaskId: t.parentTaskId, projectId: t.projectId }), 201);
 				}),
 			},
 			"/api/tasks/:id/followup": {
@@ -333,7 +355,10 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					const agent = store.state.agents.find(a => a.id === t.agentId);
 					const resumable = SERVICES.find(s => s.id === agent?.service)?.supportsResume;
 					if (!resumable || !t.sessionId) return fail("this task has no resumable session", 409);
-					return json(createTask({ agentId: t.agentId, prompt: body.prompt, title: body.title, resumeSessionId: t.sessionId, parentTaskId: t.id }), 201);
+					return json(
+						createTask({ agentId: t.agentId, prompt: body.prompt, title: body.title, resumeSessionId: t.sessionId, parentTaskId: t.id, projectId: t.projectId }),
+						201,
+					);
 				}),
 			},
 			"/api/tasks/:id/dispatch": {
@@ -348,7 +373,7 @@ export async function serve(port: number, hostname: string): Promise<void> {
 							unknown.push(item.agent);
 							continue;
 						}
-						created.push(createTask({ agentId: agent.id, title: item.title, prompt: item.prompt, parentTaskId: t.id }));
+						created.push(createTask({ agentId: agent.id, title: item.title, prompt: item.prompt, parentTaskId: t.id, projectId: t.projectId }));
 					}
 					t.dispatched = true;
 					store.changed();
@@ -357,6 +382,33 @@ export async function serve(port: number, hostname: string): Promise<void> {
 			},
 			"/api/tasks/:id/log": {
 				GET: async req => new Response(await runner.rawLog(taskOr404(req.params.id)), { headers: { "content-type": "text/plain" } }),
+			},
+
+			"/api/projects": {
+				POST: guard(async req => {
+					const project: Project = { id: newId(), name: projectName(await req.json()), createdAt: Date.now() };
+					store.state.projects.push(project);
+					store.changed();
+					return json(project, 201);
+				}),
+			},
+			"/api/projects/:id": {
+				PATCH: guard(async req => {
+					const project = store.state.projects.find(p => p.id === req.params.id);
+					if (!project) return fail("folder not found", 404);
+					project.name = projectName(await req.json(), project);
+					store.changed();
+					return json(project);
+				}),
+				/** Its tasks and results stay, unfiled. */
+				DELETE: guard(req => {
+					const id = req.params.id;
+					if (!store.state.projects.some(p => p.id === id)) return fail("folder not found", 404);
+					for (const item of [...store.state.tasks, ...store.state.results]) if (item.projectId === id) delete item.projectId;
+					store.state.projects = store.state.projects.filter(p => p.id !== id);
+					store.changed();
+					return json({ ok: true });
+				}),
 			},
 
 			"/api/hooks/:service": {
@@ -409,6 +461,19 @@ export async function serve(port: number, hostname: string): Promise<void> {
 					return new Response(Bun.file(resultFile(page.id)), { headers });
 				},
 				DELETE: guard(req => (deleteResult(store, req.params.id) ? json({ ok: true }) : fail("result not found", 404))),
+				/** Move to a folder (`projectId`, empty for unfiled). Its task follows, so follow-ups land there too. */
+				PATCH: guard(async req => {
+					const page = store.state.results.find(r => r.id === req.params.id);
+					if (!page) return fail("result not found", 404);
+					const projectId = projectFor(await req.json());
+					const task = store.task(page.taskId);
+					for (const item of task ? [page, task] : [page]) {
+						if (projectId) item.projectId = projectId;
+						else delete item.projectId;
+					}
+					store.changed();
+					return json(page);
+				}),
 			},
 		},
 		fetch(req, srv) {
