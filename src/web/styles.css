@@ -979,6 +979,16 @@ input.center {
 .markdown img {
 	max-width: 100%;
 }
+/* Wide formulas scroll on their own instead of widening the page. */
+.markdown .katex-display {
+	margin: 0.9em 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding: 2px 0;
+}
+.markdown .katex {
+	font-size: 1.1em;
+}
 .thread {
 	list-style: none;
 	margin: 0;
@@ -1032,6 +1042,51 @@ input.center {
 }
 .followup textarea {
 	background: var(--panel);
+}
+/* Chat under a result page: same column as the document above it. */
+.result-chat {
+	max-width: 780px;
+	margin: 40px auto 0;
+	padding-top: 18px;
+	border-top: 1px solid var(--border);
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.result-chat h2 {
+	margin: 0;
+	font: 600 14px/1.3 var(--sans);
+	color: var(--text);
+}
+.chat-opts {
+	flex-wrap: wrap;
+}
+.chat-agent,
+.chat-bg {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+.chat-agent select {
+	width: auto;
+	max-width: 320px;
+}
+.chat-bg input {
+	width: auto;
+	margin: 0;
+}
+.turn-tag {
+	margin-left: 6px;
+	padding: 0 6px;
+	border: 1px solid var(--border-strong);
+	border-radius: 10px;
+	font-weight: 500;
+	color: var(--muted);
+}
+.turn-status .dim {
+	overflow-wrap: anywhere;
 }
 .prompt {
 	margin-top: 18px;

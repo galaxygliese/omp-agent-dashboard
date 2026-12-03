@@ -2,7 +2,7 @@ import type { Subprocess } from "bun";
 import { type Activity, type ActivityKind, type Agent, type DispatchItem, type Task, workspaceOf } from "../shared/types";
 import { notifyTask } from "./notify";
 import { createParser, type LineParser } from "./parsers";
-import { collectResults } from "./results";
+import { collectResults, handoffContext } from "./results";
 import { buildRunFiles, systemPrompt } from "./services";
 import { hostFor, runScript, spawnScript } from "./ssh";
 import type { Store } from "./store";
@@ -86,7 +86,9 @@ export class Runner {
 				role: roles.find(r => r.id === a.roleId),
 				host: a.hostId === "local" ? undefined : hosts.find(h => h.id === a.hostId),
 			}));
-			const files = buildRunFiles(task, agent, systemPrompt(agent, roles.find(r => r.id === agent.roleId), team));
+			// A chat message that does not resume a session is a hand-off: the agent gets the page it is about.
+			const context = task.resultId && !task.resumeSessionId ? await handoffContext(this.store, task.resultId) : "";
+			const files = buildRunFiles(task, agent, systemPrompt(agent, roles.find(r => r.id === agent.roleId), team), context);
 			const writes = Object.entries(files).map(([name, content]) => {
 				const tag = `OMPDASH_${crypto.randomUUID().replaceAll("-", "")}`;
 				return `cat > "$D/${name}" <<'${tag}'\n${content}\n${tag}`;

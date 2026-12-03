@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LOCAL_HOST_ID, type Project, type ResultPage, type State } from "../shared/types";
 import { api } from "./api";
+import { ResultChat } from "./chat";
 import { Markdown } from "./markdown";
 import { ago, RolePill, Spinner } from "./ui";
 
@@ -49,7 +50,19 @@ function FolderNameInput({ initial = "", onCommit, onClose }: { initial?: string
 	);
 }
 
-function ResultReader({ page, state, onOpenTask, onMoved }: { page: ResultPage; state: State; onOpenTask: (id: string) => void; onMoved: (projectId: string) => void }) {
+function ResultReader({
+	page,
+	state,
+	onOpenTask,
+	onOpenResult,
+	onMoved,
+}: {
+	page: ResultPage;
+	state: State;
+	onOpenTask: (id: string) => void;
+	onOpenResult: (id: string) => void;
+	onMoved: (projectId: string) => void;
+}) {
 	const [text, setText] = useState<string>();
 	const [error, setError] = useState("");
 	const [source, setSource] = useState(false);
@@ -138,6 +151,7 @@ function ResultReader({ page, state, onOpenTask, onMoved }: { page: ResultPage; 
 			</header>
 			<div className="reader-body">
 				{error ? <div className="error-box">{error}</div> : text === undefined ? <Spinner /> : source ? <pre className="code">{text}</pre> : <Markdown text={text} />}
+				<ResultChat page={page} state={state} onOpenTask={onOpenTask} onOpenResult={onOpenResult} />
 			</div>
 		</article>
 	);
@@ -268,7 +282,14 @@ export function ResultsView({
 				</ul>
 			</aside>
 			{current ? (
-				<ResultReader key={current.id} page={current} state={state} onOpenTask={onOpenTask} onMoved={id => folder !== "all" && onFolder(id || "unfiled")} />
+				<ResultReader
+					key={current.id}
+					page={current}
+					state={state}
+					onOpenTask={onOpenTask}
+					onOpenResult={onSelect}
+					onMoved={id => folder !== "all" && onFolder(id || "unfiled")}
+				/>
 			) : pages.length === 0 ? (
 				<div className="empty">
 					<pre className="ascii">{"┌──────┐\n│ ≡≡≡≡ │\n│ ≡≡   │\n└──────┘"}</pre>

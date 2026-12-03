@@ -53,13 +53,16 @@ function cdLine(agent: Agent): string {
 	return `${create}cd ${target} || { echo "dashboard: working directory not found: ${cwd.replaceAll('"', "")}" >&2; exit 97; }`;
 }
 
-/** Files written into the run directory plus the `cmd.sh` that execs the agent CLI. */
-export function buildRunFiles(task: Task, agent: Agent, system: string): Record<string, string> {
+/**
+ * Files written into the run directory plus the `cmd.sh` that execs the agent CLI.
+ * `context` (a hand-off document) leads the prompt.
+ */
+export function buildRunFiles(task: Task, agent: Agent, system: string, context = ""): Record<string, string> {
 	const safe = agent.autonomy === "safe";
 	const model = agent.model?.trim();
 	const resume = task.resumeSessionId;
 	let exec: string;
-	let prompt = task.prompt;
+	let prompt = context ? `${context}\n\n${task.prompt}` : task.prompt;
 	switch (agent.service) {
 		case "claude":
 			exec = [
@@ -73,7 +76,7 @@ export function buildRunFiles(task: Task, agent: Agent, system: string): Record<
 			break;
 		case "codex":
 			// codex has no append-system-prompt flag; the role brief leads the prompt.
-			prompt = `${system}\n\n---\n\n${task.prompt}`;
+			prompt = `${system}\n\n---\n\n${prompt}`;
 			exec = [
 				"exec codex exec --json --skip-git-repo-check",
 				safe ? "--full-auto" : "--dangerously-bypass-approvals-and-sandbox",
