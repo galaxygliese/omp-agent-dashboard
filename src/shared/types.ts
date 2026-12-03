@@ -106,6 +106,8 @@ export interface Task {
 	exitCode?: number;
 	/** Files the agent created or edited, as its CLI reported them (absolute or workspace-relative). */
 	files?: string[];
+	/** Folder its results are filed into; follow-ups, retries and subtasks inherit it. */
+	projectId?: string;
 }
 
 /**
@@ -128,6 +130,15 @@ export interface ResultPage {
 	hostId: string;
 	createdAt: number;
 	bytes: number;
+	/** Folder it is filed in; unset means unfiled. */
+	projectId?: string;
+}
+
+/** A named folder grouping tasks and the result pages they produce. */
+export interface Project {
+	id: string;
+	name: string;
+	createdAt: number;
 }
 
 export type ExternalStatus = "running" | "idle" | "waiting" | "ended";
@@ -174,6 +185,7 @@ export interface State {
 	external: ExternalSession[];
 	settings: Settings;
 	results: ResultPage[];
+	projects: Project[];
 }
 
 export interface ServerInfo {

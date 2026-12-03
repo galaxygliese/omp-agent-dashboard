@@ -13,7 +13,7 @@ Drive it with the `omp-dash` CLI (it starts the dashboard server if needed):
 | --- | --- |
 | `omp-dash status` | Agents, their current task and step progress, queue sizes |
 | `omp-dash status --json` | Same, machine-readable (agents + running/queued tasks) |
-| `omp-dash dispatch <agent> "<prompt>" [--title T]` | Queue a task; `<agent>` is a name or name prefix |
+| `omp-dash dispatch <agent> "<prompt>" [--title T] [--project F]` | Queue a task; `<agent>` is a name or name prefix; `--project` files its results in an existing folder |
 | `omp-dash dispatch <agent> "<prompt>" --wait` | Queue and block until done; prints steps and the result |
 | `omp-dash task <id> [--json]` | One task: status, plan steps, result or error |
 | `omp-dash open` | Open the desktop app |

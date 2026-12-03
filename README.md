@@ -12,6 +12,7 @@ A macOS dashboard for running a team of coding agents — **omp**, **Claude Code
 - **Roles** (manager, developer, reviewer, marketer, designer, researcher, or your own) whose description becomes the agent's brief. Roles marked *can delegate* see the team roster and propose subtasks, which you dispatch with one click.
 - **Progress**: each task's plan is read live from the agent's todo tool (omp `todo`, Claude Code `TodoWrite`/tasks, Codex `todo_list`) and shown as steps, a segmented progress bar, and an activity timeline with tool calls, cost and tokens.
 - **Results**: every finished task's final answer, plus each Markdown file the agent wrote (even on an SSH host), is kept as a readable page in the *Results* tab: rendered Markdown with tables and code, searchable, downloadable as `.md`, deletable. Pages are copies under `~/.omp-dash/results/`, so they stay readable after the host goes away or the file changes.
+- **Folders** group results by project: pick a folder when you create a task and its results land there, along with those of its follow-ups, retries and subtasks. Move a result between folders from the reader; deleting a folder keeps its results, unfiled.
 - **Background runs**: every task runs detached (`nohup` in its own session) on its host with output in `~/.omp-dash/runs/<task>/`. Quit the app, sleep the laptop, drop the SSH connection: the run continues and the dashboard re-attaches where it left off.
 - **SSH hosts**: import from `~/.ssh/config` or omp's `~/.omp/ssh.json`; the dashboard probes which CLIs each host has.
 - **Live sessions**: with the plugin installed, your interactive Claude Code and omp terminal sessions appear in the *Live* view with their todo progress.
@@ -55,7 +56,7 @@ It provides:
 omp-dash [serve] [--port N]               run the server (127.0.0.1:7420)
 omp-dash open                             open the app (or the web UI)
 omp-dash status [--json]                  agents and current tasks
-omp-dash dispatch <agent> <prompt…>       queue a task (name or prefix)  [--title T] [--wait]
+omp-dash dispatch <agent> <prompt…>       queue a task (name or prefix)  [--title T] [--project F] [--wait]
 omp-dash task <id> [--json]               one task: status, steps, result
 ```
 

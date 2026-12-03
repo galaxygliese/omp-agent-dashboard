@@ -33,6 +33,7 @@ function sourceOf(task: Task, agent: Agent | undefined): PageSource {
 		roleId: agent?.roleId ?? "",
 		hostId: agent?.hostId ?? "local",
 		createdAt: task.endedAt ?? Date.now(),
+		...(task.projectId ? { projectId: task.projectId } : {}),
 	};
 }
 

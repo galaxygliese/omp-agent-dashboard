@@ -264,15 +264,28 @@ export function AgentForm({ state, info, agent, onClose }: { state: State; info?
 	);
 }
 
-export function TaskForm({ state, agentId, onClose, onCreated }: { state: State; agentId?: string; onClose: () => void; onCreated: (id: string) => void }) {
+export function TaskForm({
+	state,
+	agentId,
+	projectId,
+	onClose,
+	onCreated,
+}: {
+	state: State;
+	agentId?: string;
+	projectId?: string;
+	onClose: () => void;
+	onCreated: (id: string) => void;
+}) {
 	const [agent, setAgent] = useState(agentId ?? state.agents[0]?.id ?? "");
+	const [project, setProject] = useState(projectId ?? "");
 	const [title, setTitle] = useState("");
 	const [prompt, setPrompt] = useState("");
 	const { error, busy, run } = useSubmit(onClose);
 	const submit = (e?: FormEvent) => {
 		e?.preventDefault();
 		void run(async () => {
-			const task = await api<{ id: string }>("/api/tasks", "POST", { agentId: agent, title, prompt });
+			const task = await api<{ id: string }>("/api/tasks", "POST", { agentId: agent, title, prompt, projectId: project });
 			onCreated(task.id);
 		});
 	};
@@ -336,6 +349,21 @@ export function TaskForm({ state, agentId, onClose, onCreated }: { state: State;
 						<span>Title</span>
 						<input value={title} onChange={e => setTitle(e.target.value)} placeholder="Defaults to the first line of the prompt" />
 					</label>
+					{state.projects.length > 0 && (
+						<label>
+							<span>Folder</span>
+							<select value={project} onChange={e => setProject(e.target.value)}>
+								<option value="">Unfiled</option>
+								{[...state.projects]
+									.sort((a, b) => a.name.localeCompare(b.name))
+									.map(p => (
+										<option key={p.id} value={p.id}>
+											▸ {p.name}
+										</option>
+									))}
+							</select>
+						</label>
+					)}
 					<label>
 						<span>Prompt</span>
 						<textarea

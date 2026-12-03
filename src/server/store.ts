@@ -100,6 +100,7 @@ export class Store {
 			external: saved.external ?? [],
 			settings,
 			results: saved.results ?? [],
+			projects: saved.projects ?? [],
 		});
 		store.needsResultBackfill = saved.tasks !== undefined && saved.results === undefined;
 		return store;
